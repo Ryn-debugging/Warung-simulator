@@ -42,6 +42,14 @@
       return sum;
     }
 
+    /** Total jumlah unit barang di dalam keranjang. */
+    cartCount(cart) {
+      const c = cart || this.cart;
+      let count = 0;
+      for (const id in c) count += c[id] || 0;
+      return count;
+    }
+
     /** Bandingkan keranjang dengan pesanan (barang & jumlah harus sama persis). */
     checkOrder(order, cart) {
       const c = cart || this.cart;
@@ -57,9 +65,73 @@
       return { match: missing.length === 0 && extra.length === 0, missing, extra };
     }
 
-    /** Apakah stok cukup untuk seluruh pesanan? */
+    /**
+     * Validasi pesanan kontekstual fleksibel (kategori bebas atau paket budget).
+     * Mengembalikan null bila pesanan memakai pencocokan `order` standar.
+     */
+    checkContextual(contextual, cart) {
+      if (!contextual || contextual.revealed || contextual.kind === 'riddle') return null;
+      const c = cart || this.cart;
+      const count = this.cartCount(c);
+
+      if (contextual.kind === 'category') {
+        const allowed = contextual.allowed || [];
+        const wrongIds = Object.keys(c).filter((id) => c[id] > 0 && allowed.indexOf(id) === -1);
+        if (wrongIds.length) {
+          const badNames = wrongIds.map((id) => D.itemById(id).name).join(', ');
+          return { match: false, hint: badNames + ' tidak sesuai (' + contextual.label + ')', missing: [], extra: [] };
+        }
+        if (count < contextual.qty) {
+          return { match: false, hint: 'kurang ' + (contextual.qty - count) + ' ' + contextual.label + ' lagi', missing: [], extra: [] };
+        }
+        if (count > contextual.qty) {
+          return { match: false, hint: 'kelebihan ' + (count - contextual.qty) + ' barang', missing: [], extra: [] };
+        }
+        return { match: true, missing: [], extra: [] };
+      }
+
+      if (contextual.kind === 'budget') {
+        const sum = this.total(c);
+        if (count < contextual.minQty) {
+          return { match: false, hint: 'minimal ' + contextual.minQty + ' barang (baru ' + count + ')', missing: [], extra: [] };
+        }
+        if (sum > contextual.maxTotal) {
+          return { match: false, hint: 'total ' + D.formatRp(sum) + ' melebihi uang ' + D.formatRp(contextual.maxTotal), missing: [], extra: [] };
+        }
+        return { match: true, missing: [], extra: [] };
+      }
+
+      return null;
+    }
+
+    /** Apakah stok cukup untuk seluruh pesanan standar? */
     canFulfill(order) {
       return Object.keys(order).every((id) => this.inventory.has(id, order[id]));
+    }
+
+    /** Apakah stok warung masih mungkin memenuhi pesanan kontekstual maupun standar? */
+    canFulfillContextual(contextual, fallbackOrder) {
+      if (!contextual || contextual.revealed || contextual.kind === 'riddle') {
+        return this.canFulfill(fallbackOrder);
+      }
+      if (contextual.kind === 'category') {
+        const avail = (contextual.allowed || []).reduce((s, id) => s + this.inventory.stock(id), 0);
+        return avail >= contextual.qty;
+      }
+      if (contextual.kind === 'budget') {
+        const unitPrices = [];
+        D.ITEMS.forEach((it) => {
+          const st = Math.min(contextual.minQty, this.inventory.stock(it.id));
+          const p = this.inventory.sellPrice(it.id);
+          for (let i = 0; i < st; i++) unitPrices.push(p);
+        });
+        if (unitPrices.length < contextual.minQty) return false;
+        unitPrices.sort((a, b) => a - b);
+        let cheapest = 0;
+        for (let i = 0; i < contextual.minQty; i++) cheapest += unitPrices[i];
+        return cheapest <= contextual.maxTotal;
+      }
+      return this.canFulfill(fallbackOrder);
     }
 
     /**

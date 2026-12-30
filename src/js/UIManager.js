@@ -38,6 +38,9 @@
         day: $('hud-day'),
         clock: $('hud-clock'),
         branchBtn: $('btn-branch'),
+        streak: $('hud-streak'),
+        btnCall: $('btn-call'),
+        btnSpeed: $('btn-speed'),
         rep: $('hud-rep'),
         toasts: $('toasts'),
         panel: $('panel'),
@@ -101,6 +104,8 @@
       tap('menu-credits', () => { g.audio.sfx('ui'); this.openCredits(); });
 
       tap('btn-branch', () => { g.audio.sfx('ui'); this.openBranches(); });
+      tap('btn-call', () => { g.callCustomer(); });
+      tap('btn-speed', () => { g.audio.sfx('ui'); g.cycleSpeed(); });
       tap('btn-supplier', () => { g.audio.sfx('ui'); this.openSupplier(); });
       tap('btn-upgrade', () => { g.audio.sfx('ui'); this.openUpgrade(); });
       tap('btn-pause', () => { g.audio.sfx('ui'); this.openPause(); });
@@ -224,11 +229,42 @@
       this.el.money.textContent = D.formatRp(s.money);
       this.el.money.classList.toggle('low', s.money < 5000);
       this.el.day.textContent = 'Hari ' + s.day;
-      this.el.clock.textContent = formatClock(s.clockMin) + (s.phase === 'closing' ? ' (Tutup)' : '');
+      const rushPrefix = g.inRush && s.phase === 'open' ? '⚡ ' : '';
+      this.el.clock.textContent = rushPrefix + formatClock(s.clockMin) + (s.phase === 'closing' ? ' (Tutup)' : '');
       this.el.clock.classList.toggle('closing', s.phase === 'closing');
+      this.el.clock.classList.toggle('rush', !!(g.inRush && s.phase === 'open'));
+      this.el.clock.title = g.inRush && s.phase === 'open'
+        ? '⚡ JAM RAMAI: ' + g.rushLabel + ' (+' + D.formatRp(D.RUSH_BONUS) + '/transaksi)'
+        : 'Jam Operasional (08:00 - 20:00)';
       if (this.el.branchBtn) {
         this.el.branchBtn.textContent = '🏪 ' + br.shortName + (nUnlocked > 1 ? ' (' + nUnlocked + ')' : '');
         this.el.branchBtn.title = br.name + ' — Tap untuk buka/pindah cabang';
+      }
+      if (this.el.streak) {
+        const showStreak = s.phase !== 'prep' && g.streak >= 2;
+        this.el.streak.classList.toggle('hidden', !showStreak);
+        if (showStreak) {
+          this.el.streak.textContent = (g.streak >= 5 ? '⚡ x' : '🔥 x') + g.streak;
+          this.el.streak.classList.toggle('hot', g.streak >= 5);
+          this.el.streak.title = 'Combo Streak x' + g.streak + ' (+' + D.formatRp(D.comboBonus(g.streak)) + ' per transaksi sempurna!)';
+        }
+      }
+      if (this.el.btnSpeed) {
+        const spd = g.settings.daySpeed || 1;
+        this.el.btnSpeed.textContent = '⏩ ' + spd + '×';
+        this.el.btnSpeed.classList.toggle('fast', spd > 1);
+      }
+      if (this.el.btnCall && g.customers) {
+        const isOpen = s.phase === 'open';
+        const qLen = g.customers.queue.length;
+        const full = qLen >= g.customers.maxQueue();
+        const cooling = qLen > 0 && g.callCooldown > 0;
+        this.el.btnCall.classList.toggle('hidden', !isOpen);
+        this.el.btnCall.disabled = full || cooling;
+        this.el.btnCall.classList.toggle('pulse', isOpen && qLen === 0);
+        this.el.btnCall.title = full
+          ? 'Antrean penuh'
+          : (qLen === 0 ? 'Meja kosong! Tap untuk langsung panggil pelanggan!' : 'Panggil pelanggan tambahan');
       }
       this.el.rep.textContent = formatStars(s.reputation) + ' ' + s.reputation;
       this.el.rep.title = 'Reputasi: ' + s.reputation + '/100';
@@ -288,37 +324,97 @@
       const s = g.state;
       const cur = g.customers.current();
       const paying = !!(cur && cur.state === 'paying');
+      const hiddenCtx = !!(cur && cur.isContextual && cur.contextual && !cur.contextual.revealed && !paying);
 
       if (cur) {
         this.el.custName.textContent = cur.name;
-        this.el.custType.textContent = cur.typeLabel;
-        this.el.custType.className = 'tag type-' + cur.type;
+        this.el.custType.textContent = hiddenCtx ? '🧠 ' + cur.typeLabel : cur.typeLabel;
+        this.el.custType.className = 'tag type-' + cur.type + (hiddenCtx ? ' ctx-tag' : '');
         this.el.custDialog.textContent = '"' + (cur.activeLine || cur.line) + '"';
-        this.el.orderList.innerHTML = Object.keys(cur.order).map((id) => {
-          const it = D.itemById(id);
-          const want = cur.order[id];
-          const got = paying ? want : g.transactions.inCart(id);
-          const ok = got === want;
-          const over = got > want;
-          const stock = g.inventory.stock(id);
-          const noStock = !paying && stock < want;
-          const cls = ok ? 'done' : (over ? 'over' : (noStock ? 'nostock' : ''));
-          return (
-            '<div class="order-chip ' + cls + '">' +
-              '<img src="' + Sprites.iconURL(id, 3) + '" alt="" />' +
-              '<span>' + esc(it.name) + '</span>' +
-              '<b>' + got + '/' + want + '</b>' +
-            '</div>'
-          );
-        }).join('');
+
+        if (hiddenCtx) {
+          const ctx = cur.contextual;
+          const gotCount = g.transactions.cartCount();
+          let chipHtml = '';
+          if (ctx.kind === 'riddle') {
+            const wantCount = Object.keys(cur.order).reduce((sum, id) => sum + cur.order[id], 0);
+            const cls = gotCount === wantCount ? 'done' : (gotCount > wantCount ? 'over' : '');
+            chipHtml =
+              '<div class="order-chip ctx ' + cls + '">' +
+                '<span>' + esc(ctx.badge) + '</span>' +
+                '<b>' + gotCount + '/' + wantCount + '</b>' +
+              '</div>';
+          } else if (ctx.kind === 'category') {
+            const cart = g.transactions.cart;
+            const hasWrong = Object.keys(cart).some((id) => cart[id] > 0 && ctx.allowed.indexOf(id) === -1);
+            const ok = !hasWrong && gotCount === ctx.qty;
+            const over = hasWrong || gotCount > ctx.qty;
+            const cls = ok ? 'done' : (over ? 'over' : '');
+            chipHtml =
+              '<div class="order-chip ctx ' + cls + '">' +
+                '<span>🧠 ' + esc(ctx.label) + '</span>' +
+                '<b>' + gotCount + '/' + ctx.qty + '</b>' +
+              '</div>';
+          } else if (ctx.kind === 'budget') {
+            const curSum = g.transactions.total();
+            const ok = gotCount >= ctx.minQty && curSum <= ctx.maxTotal;
+            const over = curSum > ctx.maxTotal;
+            const cls = ok ? 'done' : (over ? 'over' : '');
+            chipHtml =
+              '<div class="order-chip ctx ' + cls + '">' +
+                '<span>🧠 ≤ ' + D.formatRp(ctx.maxTotal) + '</span>' +
+                '<b>' + gotCount + '/' + ctx.minQty + '+ (' + D.formatRp(curSum) + ')</b>' +
+              '</div>';
+          }
+          this.el.orderList.innerHTML =
+            chipHtml +
+            '<button type="button" class="order-ask-btn" id="btn-ask-ctx" title="Minta pelanggan perjelas barangnya (tanpa Bonus Cerdas)">💡 Tanya</button>';
+          const askBtn = $('btn-ask-ctx');
+          if (askBtn) {
+            askBtn.addEventListener('click', () => {
+              g.audio.unlock();
+              g.askClarification();
+            });
+          }
+        } else {
+          this.el.orderList.innerHTML = Object.keys(cur.order).map((id) => {
+            const it = D.itemById(id);
+            const want = cur.order[id];
+            const got = paying ? want : g.transactions.inCart(id);
+            const ok = got === want;
+            const over = got > want;
+            const stock = g.inventory.stock(id);
+            const noStock = !paying && stock < want;
+            const cls = ok ? 'done' : (over ? 'over' : (noStock ? 'nostock' : ''));
+            return (
+              '<div class="order-chip ' + cls + '">' +
+                '<img src="' + Sprites.iconURL(id, 3) + '" alt="" />' +
+                '<span>' + esc(it.name) + '</span>' +
+                '<b>' + got + '/' + want + '</b>' +
+              '</div>'
+            );
+          }).join('');
+        }
       } else {
         this.el.custName.textContent = s.phase === 'closing' ? 'Menutup Warung...' : 'Menunggu Pelanggan';
-        this.el.custType.textContent = g.customers.queue.length ? 'Sedang jalan' : 'Santai';
+        this.el.custType.textContent = g.customers.queue.length ? 'Sedang jalan' : (g.inRush ? '⚡ Jam Ramai' : 'Santai');
         this.el.custType.className = 'tag';
         this.el.custDialog.textContent = s.phase === 'closing'
           ? 'Jam tutup tiba. Tunggu pelanggan terakhir keluar...'
-          : (g.customers.queue.length ? 'Ada pelanggan menuju meja kasir!' : 'Belum ada pelanggan di kasir. Cek stok kalau sempat.');
-        this.el.orderList.innerHTML = '';
+          : (g.customers.queue.length ? 'Ada pelanggan menuju meja kasir!' : 'Meja kasir kosong! Panggil pelanggan atau cek stok.');
+        if (s.phase === 'open' && g.customers.queue.length === 0) {
+          this.el.orderList.innerHTML =
+            '<button type="button" class="order-call-btn" id="btn-inline-call">📣 Panggil Pelanggan Sekarang!</button>';
+          const inlineCall = $('btn-inline-call');
+          if (inlineCall) {
+            inlineCall.addEventListener('click', () => {
+              g.audio.unlock();
+              g.callCustomer();
+            });
+          }
+        } else {
+          this.el.orderList.innerHTML = '';
+        }
       }
 
       this.el.itemGrid.classList.toggle('hidden', paying);
@@ -327,6 +423,7 @@
       this.el.payView.classList.toggle('hidden', !paying);
 
       if (!paying) {
+        const showItemHint = !!(g.settings.itemHint && cur && !hiddenCtx);
         D.ITEMS.forEach((it) => {
           const btn = this.itemBtns[it.id];
           const stock = g.inventory.stock(it.id);
@@ -335,7 +432,7 @@
           btn.querySelector('.item-price').textContent = D.formatRp(g.inventory.sellPrice(it.id));
           btn.querySelector('.item-stock').textContent = stock === 0 ? 'HABIS' : 'Stok ' + avail;
           btn.classList.toggle('out', avail <= 0);
-          btn.classList.toggle('needed', !!(cur && cur.order[it.id] && inCart < cur.order[it.id]));
+          btn.classList.toggle('needed', !!(showItemHint && cur.order[it.id] && inCart < cur.order[it.id]));
           const badge = btn.querySelector('.item-cart-badge');
           if (inCart > 0) {
             badge.textContent = '×' + inCart;
@@ -667,11 +764,13 @@
         : '';
 
       const profitCls = rep.netProfit >= 0 ? 'ok' : 'err';
+      const tempoBonus = (rep.comboBonusTotal || 0) + (rep.rushBonusTotal || 0) + (rep.contextualBonusTotal || 0);
       const body =
         '<div class="rep-grid">' +
           '<div class="rep-sec">' +
             '<h4>Keuangan</h4>' +
             '<div class="rep-line"><span>Pendapatan Penjualan</span><b>' + D.formatRp(rep.revenue) + '</b></div>' +
+            (tempoBonus > 0 ? '<div class="rep-line ok"><span>↳ Termasuk Bonus Combo/Ramai/Cerdas</span><b>+' + D.formatRp(tempoBonus) + '</b></div>' : '') +
             '<div class="rep-line"><span>Harga Pokok (HPP)</span><span>−' + D.formatRp(rep.cogs) + '</span></div>' +
             '<div class="rep-line strong"><span>Keuntungan Kotor</span><b>' + D.formatRp(rep.grossProfit) + '</b></div>' +
             '<div class="rep-line"><span>Biaya Operasional</span><span>−' + D.formatRp(rep.operational) + '</span></div>' +
@@ -683,6 +782,7 @@
           '<div class="rep-sec">' +
             '<h4>Pelayanan & Target</h4>' +
             '<div class="rep-line"><span>Pelanggan Dilayani</span><b class="ok">' + rep.served + '</b></div>' +
+            '<div class="rep-line"><span>🔥 Rekor Combo Streak</span><b class="' + ((rep.bestStreak || 0) >= 3 ? 'ok' : '') + '">x' + (rep.bestStreak || 0) + '</b></div>' +
             '<div class="rep-line"><span>Pelanggan Kabur</span><b class="' + (rep.angry ? 'err' : '') + '">' + rep.angry + '</b></div>' +
             '<div class="rep-line"><span>Stok Habis / Salah</span><span>' + rep.outOfStock + ' / ' + rep.wrong + '</span></div>' +
             '<div class="rep-line"><span>Target (' + D.formatRp(rep.target) + ')</span>' +
@@ -751,10 +851,13 @@
             '<input type="range" id="rng-sfx" min="0" max="100" value="' + Math.round(st.sfx * 100) + '" /></label>' +
           '<label class="set-row check"><span>🧮 Tampilkan Bantuan Hitung Kembalian</span>' +
             '<input type="checkbox" id="chk-easy" ' + (st.easyChange ? 'checked' : '') + ' /></label>' +
-          '<label class="set-row"><span>⏱ Durasi 1 Hari</span>' +
+          '<label class="set-row check"><span>💡 Sorot Tombol Barang Otomatis (Mode Pemula)</span>' +
+            '<input type="checkbox" id="chk-hint" ' + (st.itemHint ? 'checked' : '') + ' /></label>' +
+          '<label class="set-row"><span>⏱ Kecepatan Permainan</span>' +
             '<select id="sel-speed">' +
-              '<option value="1" ' + (st.daySpeed === 1 ? 'selected' : '') + '>Normal (5 menit — standar PRD)</option>' +
-              '<option value="2" ' + (st.daySpeed === 2 ? 'selected' : '') + '>Cepat (2,5 menit)</option>' +
+              '<option value="1" ' + (st.daySpeed === 1 ? 'selected' : '') + '>1× Normal (5 menit)</option>' +
+              '<option value="2" ' + (st.daySpeed === 2 ? 'selected' : '') + '>2× Cepat (2,5 menit)</option>' +
+              '<option value="3" ' + (st.daySpeed === 3 ? 'selected' : '') + '>3× Kilat (1,7 menit)</option>' +
             '</select></label>' +
         '</div>';
 
@@ -782,6 +885,7 @@
       const rngMus = $('rng-mus');
       const rngSfx = $('rng-sfx');
       const chkEasy = $('chk-easy');
+      const chkHint = $('chk-hint');
       const selSpeed = $('sel-speed');
       rngMus.addEventListener('input', () => {
         st.music = parseInt(rngMus.value, 10) / 100;
@@ -795,6 +899,7 @@
       });
       rngSfx.addEventListener('change', () => g.audio.sfx('coin'));
       chkEasy.addEventListener('change', () => { st.easyChange = chkEasy.checked; g.applySettings(); });
+      chkHint.addEventListener('change', () => { st.itemHint = chkHint.checked; g.applySettings(); });
       selSpeed.addEventListener('change', () => { st.daySpeed = parseInt(selSpeed.value, 10) || 1; g.applySettings(); });
     }
 
@@ -806,10 +911,10 @@
           '<p class="quote">"Modal pas-pasan, pelanggan banyak maunya."</p>' +
           '<p>Game simulasi mengelola warung kelontong & jaringan cabang khas Indonesia bergaya 2D Pixel Art 16-bit.</p>' +
           '<div class="cred-meta">' +
-            '<div><b>Versi:</b> ' + D.APP_VERSION + ' (Ekspansi & Buka Cabang)</div>' +
-            '<div><b>Fitur Baru v2.0:</b> 4 Cabang Warung + Setoran Otomatis, 12 Upgrade (Fasilitas Cabang & Jaringan Global), QRIS, Gorengan, Ekspansi 5 Antrean</div>' +
+            '<div><b>Versi:</b> ' + D.APP_VERSION + ' (Paket Anti-Bosan & Tempo Kilat)</div>' +
+            '<div><b>Fitur v2.1:</b> 🔥 Combo Streak, ⚡ Jam Ramai (Rush Hour), 📣 Panggil Pelanggan, ⏩ Tempo 1×/2×/3× di HUD, & 🧠 Pesanan Kontekstual</div>' +
+            '<div><b>Fitur v2.0:</b> 4 Cabang Warung + Setoran Otomatis, 12 Upgrade, QRIS, Gorengan, Ekspansi 5 Antrean</div>' +
             '<div><b>Teknologi:</b> HTML5, CSS3, JavaScript, Canvas API, Web Audio API, Capacitor Android</div>' +
-            '<div><b>Penyimpanan:</b> Lokal Offline (migrasi otomatis dari v1.1)</div>' +
           '</div>' +
         '</div>';
       this.openModal('credits', 'ℹ Kredit', body, [
@@ -821,10 +926,10 @@
     openHelp(fromPause) {
       const body =
         '<ol class="help-list">' +
-          '<li><b>Persiapan Pagi:</b> Cek stok di <b>📦 Supplier</b>, pasang <b>🔨 Upgrade</b>, atau buka/pindah lokasi di <b>🏪 Cabang</b>, lalu tekan <b>🏪 Buka Warung</b>.</li>' +
-          '<li><b>Layani Pelanggan:</b> Tap barang di panel bawah <i>atau langsung tap rak di warung</i>, lalu tekan <b>Selesai ✓</b>.</li>' +
-          '<li><b>Pembayaran & QRIS:</b> Berikan kembalian pas (atau 1 tap bila pelanggan membayar pakai <b>QRIS</b>).</li>' +
-          '<li><b>Buka Cabang:</b> Kumpulkan modal & reputasi untuk membuka cabang <b>Sekolah</b>, <b>Kampus</b>, dan <b>Pasar</b>. Cabang lain tetap buka otomatis dan menyetor keuntungan tiap malam!</li>' +
+          '<li><b>Persiapan Pagi:</b> Cek stok di <b>📦 Supplier</b>, pasang <b>🔨 Upgrade</b>, atau pindah lokasi di <b>🏪 Cabang</b>, lalu tekan <b>🏪 Buka Warung</b>.</li>' +
+          '<li><b>Anti-Bengong:</b> Meja kosong? Tekan <b>📣 Panggil</b> untuk langsung mendatangkan pelanggan, atau ubah kecepatan <b>⏩ 1×/2×/3×</b> di HUD atas!</li>' +
+          '<li><b>🧠 Pesanan Kontekstual:</b> Sebagian pelanggan memesan lewat teka-teki, kategori bebas, atau paket budget! Selesaikan tanpa salah (dan tanpa tombol <b>💡 Tanya</b>) untuk <b>Bonus Cerdas +Rp500</b>.</li>' +
+          '<li><b>🔥 Combo & ⚡ Jam Ramai:</b> Layani cepat tanpa salah berturut-turut untuk bonus uang hingga <b>+Rp1.500/transaksi</b>, terlebih saat <b>⚡ Jam Ramai</b>!</li>' +
         '</ol>';
       this.openModal('help', '❓ Cara Bermain', body, [
         { label: fromPause ? 'Kembali' : 'Mengerti!', cls: 'primary', onClick: () => (fromPause ? this.openPause() : this.closeModal()) },

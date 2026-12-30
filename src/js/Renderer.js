@@ -619,7 +619,20 @@
       const bob = Math.sin(this.time * 2) > 0.6 ? -1 : 0;
       let hop = 0;
       if (this.ownerHop > 0) hop = -3;
-      const mood = this.game.ownerMood || 'neutral';
+      const streak = this.game.streak || 0;
+      // Aura api/kilau pixel-art saat Combo Streak >= 3
+      if (streak >= 3) {
+        const hot = streak >= 5;
+        const c1 = hot ? '#ff6d00' : '#ffb300';
+        const c2 = hot ? '#fff176' : '#ffe082';
+        for (let i = 0; i < (hot ? 6 : 4); i++) {
+          const ang = this.time * 4 + i * 1.4;
+          const px = 312 + Math.cos(ang) * 14;
+          const py = 148 - ((this.time * 18 + i * 7) % 20);
+          this.r(px, py, 2, 2, i % 2 === 0 ? c1 : c2);
+        }
+      }
+      const mood = this.game.ownerMood || (streak >= 3 ? 'happy' : 'neutral');
       const key = mood;
       if (!this.ownerSprites[key]) this.ownerSprites[key] = Sprites.buildCharacter(this.ownerLook, mood, 'stand');
       this.img(this.ownerSprites[key], 312 - 16, 138 + bob + hop, 2);
@@ -741,6 +754,23 @@
       ctx.font = 'bold 6px Verdana, sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.fillText(br.signSub, 240, 23);
+
+      // Spanduk mini Jam Ramai (Rush Hour) di atas kanopi
+      if (this.game.inRush && s.phase === 'open') {
+        const pulse = 0.85 + Math.sin(this.time * 7) * 0.15;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = '#b71c1c';
+        ctx.fillRect(178, 30, 124, 12);
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(178, 30, 124, 12);
+        ctx.fillStyle = '#fff8e1';
+        ctx.font = 'bold 6.5px Verdana, sans-serif';
+        ctx.fillText('⚡ ' + (this.game.rushLabel || 'JAM RAMAI!').toUpperCase(), 240, 36.5);
+        ctx.restore();
+      }
+
       // Spanduk meja (hanya terlihat saat pintu tidak menutupi)
       if (this.shutterPos < 0.72) {
         ctx.fillStyle = '#b8262b';
@@ -775,14 +805,15 @@
           ctx.fillText(c.emote, c.x, hy - Math.abs(Math.sin(this.time * 4)) * 2);
         } else if (c === cur) {
           const yy = hy - Math.abs(Math.sin(this.time * 3)) * 2;
-          ctx.fillStyle = '#ffffff';
+          const isCtxBubble = c.state === 'ordering' && c.isContextual && c.contextual && !c.contextual.revealed;
+          ctx.fillStyle = isCtxBubble ? '#f3e8ff' : '#ffffff';
           ctx.beginPath();
-          ctx.roundRect ? ctx.roundRect(c.x - 9, yy - 6, 18, 11, 3) : ctx.rect(c.x - 9, yy - 6, 18, 11);
+          ctx.roundRect ? ctx.roundRect(c.x - 10, yy - 6, 20, 12, 3) : ctx.rect(c.x - 10, yy - 6, 20, 12);
           ctx.fill();
-          ctx.strokeStyle = '#24170f'; ctx.lineWidth = 1; ctx.stroke();
-          ctx.fillStyle = '#24170f';
-          ctx.font = 'bold 9px Verdana, sans-serif';
-          ctx.fillText(c.state === 'paying' ? 'Rp' : '...', c.x, yy - 0.5);
+          ctx.strokeStyle = isCtxBubble ? '#6b21a8' : '#24170f'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = isCtxBubble ? '#6b21a8' : '#24170f';
+          ctx.font = isCtxBubble ? '9px sans-serif' : 'bold 9px Verdana, sans-serif';
+          ctx.fillText(c.state === 'paying' ? 'Rp' : (isCtxBubble ? '🧠' : '...'), c.x, yy);
         }
       }
 

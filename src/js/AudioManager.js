@@ -16,7 +16,12 @@
       this.timer = null;
       this.step = 0;
       this.nextTime = 0;
+      this.tempoMul = 1;
       this.melody = this.makeMelody();
+    }
+
+    setTempo(mul) {
+      this.tempoMul = Math.max(0.85, Math.min(1.5, mul || 1));
     }
 
     unlock() {
@@ -83,8 +88,8 @@
       src.start(start);
     }
 
-    /** Efek suara berdasarkan nama. */
-    sfx(name) {
+    /** Efek suara berdasarkan nama (dan level opsional, mis. streak). */
+    sfx(name, level) {
       if (!this.ctx || this.sfxVol <= 0) return;
       const t = this.ctx.currentTime + 0.01;
       switch (name) {
@@ -94,6 +99,20 @@
         case 'bell': // pelanggan datang: "ting-tung"
           this.tone(1318, t, 0.35, 'sine', 0.25);
           this.tone(988, t + 0.18, 0.5, 'sine', 0.25);
+          break;
+        case 'promo': // panggil pelanggan: peluit/lonceng promosi ceria
+          [72, 76, 79, 84].forEach((n, i) => this.tone(NOTE(n), t + i * 0.055, 0.14, 'triangle', 0.18));
+          break;
+        case 'combo': { // nada naik sesuai panjang combo streak
+          const shift = Math.min(10, Math.max(0, ((level || 2) - 2) * 2));
+          [72, 76, 79, 84].forEach((n, i) => this.tone(NOTE(n + shift), t + i * 0.05, 0.16, 'square', 0.13));
+          break;
+        }
+        case 'comboBreak':
+          [69, 65, 62].forEach((n, i) => this.tone(NOTE(n), t + i * 0.07, 0.14, 'sawtooth', 0.1));
+          break;
+        case 'rush': // jingle mulai Jam Ramai (Rush Hour)
+          [67, 72, 76, 79, 84].forEach((n, i) => this.tone(NOTE(n), t + i * 0.065, 0.2, 'square', 0.14));
           break;
         case 'step': this.noise(t, 0.05, 0.08, 400); this.noise(t + 0.15, 0.05, 0.08, 400); break;
         case 'success':
@@ -122,7 +141,7 @@
       }
     }
 
-    // ---------- Musik latar santai ----------
+    // ---------- Musik latar santai (dinamis saat Rush Hour & Combo) ----------
     makeMelody() {
       // Pentatonik mayor C (C D E G A), random walk dengan jeda — terasa santai.
       const scale = [0, 2, 4, 7, 9, 12, 14, 16];
@@ -153,7 +172,8 @@
 
     schedule() {
       if (!this.ctx || this.ctx.state !== 'running') return;
-      const eighth = 60 / 92 / 2;
+      const bpm = 94 * (this.tempoMul || 1);
+      const eighth = 60 / bpm / 2;
       const chords = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]]; // C Am F G
       while (this.nextTime < this.ctx.currentTime + 0.25) {
         const s = this.step;
@@ -167,7 +187,7 @@
           this.tone(NOTE(ch[2] + 12), t, eighth * 0.8, 'square', 0.04, null, this.musicGain);
         }
         const m = this.melody[s % this.melody.length];
-        if (m != null && Math.floor(s / 64) % 2 === 0 || (m != null && beat % 2 === 0)) {
+        if ((m != null && Math.floor(s / 64) % 2 === 0) || (m != null && beat % 2 === 0)) {
           this.tone(NOTE(72 + m), t, eighth * 1.6, 'triangle', 0.12, null, this.musicGain);
         }
         this.nextTime += eighth;

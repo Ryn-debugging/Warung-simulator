@@ -59,8 +59,15 @@
   .br-row { padding: 5px 8px; }
 }
 
-/* Layar agak sempit di landscape (mis. 560px - 700px lebar) */
-@media (max-width: 720px) {
+/* Layar agak sempit di landscape (mis. 560px - 760px lebar) */
+@media (max-width: 760px) {
+  #hud { gap: 4px; }
+  .hud-group { gap: 4px; }
+  .chip { padding: 3px 6px; font-size: 11px; }
+  .chip.money { min-width: 76px; }
+  .chip.rep { font-size: 11.5px; letter-spacing: 0; }
+  .hud-btn { min-width: 30px; min-height: 30px; padding: 3px 6px; font-size: 14px; }
+  .hud-btn.speed-btn { font-size: 10.5px; padding: 3px 6px; }
   #panel-serve {
     grid-template-columns: 1fr 1.5fr 0.95fr;
   }

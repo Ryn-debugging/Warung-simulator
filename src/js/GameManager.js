@@ -22,6 +22,10 @@
       this.closeDelay = 0;
       this.ownerMood = 'neutral';
       this.ownerMoodT = 0;
+      this.streak = 0;
+      this.callCooldown = 0;
+      this.inRush = false;
+      this.rushLabel = '';
       this.lastClockMin = -1;
       this.lastTime = 0;
 
@@ -80,7 +84,74 @@
     applySettings() {
       this.audio.setVolumes(this.settings.music, this.settings.sfx);
       SaveManager.saveSettings(this.settings);
-      if (this.state) this.ui.renderPanel();
+      if (this.state) this.ui.renderAll();
+    }
+
+    syncMusicTempo() {
+      let mul = 1;
+      if (this.inRush) mul += 0.16;
+      if (this.streak >= 5) mul += 0.12;
+      else if (this.streak >= 3) mul += 0.06;
+      this.audio.setTempo(mul);
+    }
+
+    cycleSpeed() {
+      const cur = this.settings.daySpeed || 1;
+      const next = cur === 1 ? 2 : (cur === 2 ? 3 : 1);
+      this.settings.daySpeed = next;
+      this.applySettings();
+      this.ui.toast('⏩ Tempo permainan ' + next + '× aktif!', 'info');
+      return next;
+    }
+
+    callCustomer() {
+      if (!this.state || this.state.phase !== 'open') return false;
+      if (this.customers.queue.length >= this.customers.maxQueue()) {
+        this.audio.sfx('ui');
+        this.ui.toast('Antrean warung sudah penuh!', 'info');
+        return false;
+      }
+      if (this.customers.queue.length > 0 && this.callCooldown > 0) {
+        this.audio.sfx('ui');
+        this.ui.toast('Tunggu ' + Math.ceil(this.callCooldown) + ' dtk lagi untuk panggil pelanggan.', 'info');
+        return false;
+      }
+      const c = this.customers.callNext();
+      if (!c) return false;
+      this.callCooldown = D.CALL_COOLDOWN;
+      this.audio.sfx('promo');
+      this.renderer.hop();
+      this.setOwnerMood('happy', 1.0);
+      this.renderer.addFloat('📣 Mari mampir!', 312, 124, '#ffe066');
+      this.ui.toast('📣 "' + pick(D.LINES.callPromo) + '"', 'ok');
+      this.ui.renderAll();
+      return true;
+    }
+
+    askClarification() {
+      const cur = this.customers && this.customers.current();
+      if (!cur || cur.state !== 'ordering' || !cur.isContextual || !cur.contextual || cur.contextual.revealed) {
+        return false;
+      }
+      cur.contextual.revealed = true;
+      cur.orderText = CustomerManager.orderText(cur.order);
+      cur.patience = Math.max(5, cur.patience - cur.maxPatience * 0.08);
+      this.audio.sfx('ui');
+      const hintLine = pick(D.LINES.contextualHint).replace('{detail}', cur.orderText);
+      this.say(cur, hintLine);
+      this.customers.emote(cur, '💡', 1.8);
+      this.ui.renderServe();
+      return true;
+    }
+
+    breakStreak() {
+      if (this.streak >= 2) {
+        this.audio.sfx('comboBreak');
+        this.renderer.addFloat('Combo x' + this.streak + ' Putus!', 312, 120, '#ff8a65');
+      }
+      this.streak = 0;
+      this.syncMusicTempo();
+      this.ui.renderHUD();
     }
 
     setOwnerMood(mood, dur) {
@@ -97,6 +168,12 @@
       this.transactions = new TransactionManager(state, this.inventory, this.economy);
       this.customers = new CustomerManager(this);
       this.closeDelay = 0;
+      this.streak = 0;
+      this.callCooldown = 0;
+      const rush = state.phase === 'open' ? D.getRushWindow(state.activeBranch, state.clockMin) : null;
+      this.inRush = !!rush;
+      this.rushLabel = rush ? rush.label : '';
+      this.syncMusicTempo();
       this.lastClockMin = Math.floor(state.clockMin);
     }
 
@@ -139,7 +216,7 @@
       this.audio.startMusic();
       this.ui.showGame();
       if (state.phase === 'open') {
-        this.customers.spawnTimer = 2;
+        this.customers.spawnTimer = 1.4;
         this.ui.toast('Melanjutkan Hari ' + state.day + ' di ' + D.branchById(state.activeBranch).name + '!', 'ok');
       } else {
         this.checkSoftlockRescue();
@@ -148,9 +225,12 @@
     }
 
     returnToMenu() {
+      this.audio.setTempo(1);
       this.audio.stopMusic();
       this.state = null;
       this.customers = null;
+      this.streak = 0;
+      this.inRush = false;
       this.ui.showMenu();
     }
 
@@ -165,19 +245,27 @@
       }
       this.state.phase = 'open';
       this.state.clockMin = D.DAY.openHour * 60;
+      this.streak = 0;
+      this.callCooldown = 0;
+      this.inRush = false;
+      this.rushLabel = '';
+      this.syncMusicTempo();
       this.customers.reset();
-      this.customers.spawnTimer = 1.6;
+      this.customers.spawnTimer = 1.0;
       this.transactions.clear();
       this.audio.sfx('shutter');
       SaveManager.save(this.state);
       this.ui.renderAll();
       const br = D.branchById(this.state.activeBranch);
-      this.ui.toast(br.name + ' dibuka! Semangat melayani pelanggan!', 'ok');
+      this.ui.toast(br.name + ' dibuka! Jaga 🔥 Combo & siap-siap ⚡ Jam Ramai!', 'ok');
     }
 
     closeWarungEarly() {
       if (!this.state || this.state.phase !== 'open') return;
       this.state.phase = 'closing';
+      this.inRush = false;
+      this.rushLabel = '';
+      this.syncMusicTempo();
       this.closeDelay = 0.8;
       this.ui.renderAll();
       this.ui.toast('Warung mulai ditutup. Selesaikan pelanggan yang tersisa.', 'info');
@@ -200,6 +288,11 @@
       const s = this.state;
       this.transactions.clear();
       this.customers.reset();
+      this.streak = 0;
+      this.callCooldown = 0;
+      this.inRush = false;
+      this.rushLabel = '';
+      this.syncMusicTempo();
       const report = this.economy.closeDay();
 
       s.day += 1;
@@ -318,25 +411,43 @@
     submitOrder() {
       const cur = this.customers.current();
       if (!cur || cur.state !== 'ordering') return;
-      const check = this.transactions.checkOrder(cur.order);
+      const ctxCheck = cur.isContextual ? this.transactions.checkContextual(cur.contextual) : null;
+      const check = ctxCheck || this.transactions.checkOrder(cur.order);
       if (!check.match) {
         this.audio.sfx('wrong');
         cur.mistakes += 1;
         this.state.today.wrong += 1;
+        this.breakStreak();
         cur.patience = Math.max(4, cur.patience - cur.maxPatience * 0.12);
-        const hints = [];
-        if (check.missing.length) {
-          hints.push('kurang ' + check.missing.map((m) => D.itemById(m.id).name + ' ' + m.qty).join(', '));
+        let hintText = '';
+        if (check.hint) {
+          hintText = check.hint;
+        } else if (cur.isContextual && cur.contextual && !cur.contextual.revealed) {
+          const targetUnits = Object.keys(cur.order).reduce((s, id) => s + cur.order[id], 0);
+          hintText = 'baca lagi ucapan saya, total ' + targetUnits + ' barang — atau tekan 💡 Tanya';
+        } else {
+          const hints = [];
+          if (check.missing && check.missing.length) {
+            hints.push('kurang ' + check.missing.map((m) => D.itemById(m.id).name + ' ' + m.qty).join(', '));
+          }
+          if (check.extra && check.extra.length) {
+            hints.push('kelebihan ' + check.extra.map((x) => D.itemById(x.id).name + ' ' + x.qty).join(', '));
+          }
+          hintText = hints.join('; ');
         }
-        if (check.extra.length) {
-          hints.push('kelebihan ' + check.extra.map((x) => D.itemById(x.id).name + ' ' + x.qty).join(', '));
-        }
-        this.say(cur, pick(D.LINES.wrong) + ' (' + hints.join('; ') + ')');
+        this.say(cur, pick(D.LINES.wrong) + (hintText ? ' (' + hintText + ')' : ''));
         this.customers.emote(cur, '❓', 2.2);
         this.setOwnerMood('angry', 0.9);
         this.renderer.addFloat('Salah pesanan!', cur.x, cur.y - 54, '#ff8a65');
         return;
       }
+
+      // Kunci pilihan barang pemain bila pesanan fleksibel (kategori / budget)
+      if (ctxCheck) {
+        cur.order = Object.assign({}, this.transactions.cart);
+        cur.orderText = CustomerManager.orderText(cur.order);
+      }
+
       if (!this.transactions.canFulfill(cur.order)) {
         this.audio.sfx('error');
         this.ui.toast('Stok tidak cukup! Cek 📦 Supplier.', 'err');
@@ -391,6 +502,7 @@
       if (status === 'short') {
         this.audio.sfx('wrong');
         cur.changeTries += 1;
+        this.breakStreak();
         cur.patience = Math.max(4, cur.patience - cur.maxPatience * 0.1);
         this.say(cur, pick(D.LINES.changeShort));
         this.customers.emote(cur, '🤨', 2.0);
@@ -407,6 +519,7 @@
 
       let line = pick(D.LINES.success);
       if (status === 'over') {
+        this.breakStreak();
         const excess = cur.changeGiven - need;
         const honest = (cur.type === 'biasa' || cur.type === 'ibu') && Math.random() < 0.4;
         if (honest) {
@@ -419,8 +532,20 @@
         }
       }
 
+      const clean = cur.mistakes === 0 && cur.changeTries === 0 && status === 'exact';
+      const patienceRatio = cur.patience / cur.maxPatience;
+      if (clean && patienceRatio >= 0.3) {
+        this.streak += 1;
+        this.economy.recordStreak(this.streak);
+        this.syncMusicTempo();
+      } else if (clean) {
+        // Dilayani tepat tapi terlalu lambat: streak tertahan/reset tanpa penalti
+        this.streak = 0;
+        this.syncMusicTempo();
+      }
+
       let extraEarn = 0;
-      if (this.state.upgrades.kasir && cur.mistakes === 0 && cur.changeTries === 0 && status === 'exact') {
+      if (this.state.upgrades.kasir && clean) {
         extraEarn += 500;
         this.economy.earn(500, 0);
         this.renderer.addFloat('Tip +Rp500', 312, 134, '#ffe066');
@@ -431,8 +556,41 @@
         this.renderer.addFloat('+Rp1.000 Gorengan', 352, 132, '#ffb74d');
       }
 
-      const fast = (cur.patience / cur.maxPatience) > 0.6 && cur.mistakes === 0;
-      const repGain = fast ? 3 : 2;
+      // Bonus Pesanan Kontekstual tanpa salah & tanpa minta bocoran
+      if (cur.isContextual && cur.contextual && !cur.contextual.revealed && cur.mistakes === 0) {
+        extraEarn += D.CONTEXTUAL_BONUS;
+        this.economy.earn(D.CONTEXTUAL_BONUS, 0);
+        this.state.today.contextualBonusTotal = (this.state.today.contextualBonusTotal || 0) + D.CONTEXTUAL_BONUS;
+        this.renderer.addFloat('🧠 Cerdas +' + D.formatRp(D.CONTEXTUAL_BONUS), 296, 118, '#c4b5fd');
+      }
+
+      // Bonus Jam Ramai (Rush Hour)
+      if (this.inRush) {
+        extraEarn += D.RUSH_BONUS;
+        this.economy.earn(D.RUSH_BONUS, 0);
+        this.state.today.rushBonusTotal = (this.state.today.rushBonusTotal || 0) + D.RUSH_BONUS;
+        this.renderer.addFloat('⚡ Ramai +' + D.formatRp(D.RUSH_BONUS), 356, 116, '#80d8ff');
+      }
+
+      // Bonus Combo Streak (mulai dari x2)
+      const cBonus = clean ? D.comboBonus(this.streak) : 0;
+      if (cBonus > 0) {
+        extraEarn += cBonus;
+        this.economy.earn(cBonus, 0);
+        this.state.today.comboBonusTotal = (this.state.today.comboBonusTotal || 0) + cBonus;
+        const streakTag = this.streak >= 5 ? '⚡ ON FIRE x' : '🔥 Combo x';
+        this.renderer.addFloat(streakTag + this.streak + ' +' + D.formatRp(cBonus), 316, 102, '#ffab40');
+        setTimeout(() => this.audio.sfx('combo', this.streak), 200);
+        if (this.streak >= 3) {
+          // Pelanggan di antrean ikut semangat melihat pelayanan kilat
+          this.customers.queue.forEach((q) => {
+            if (q !== cur) q.patience = Math.min(q.maxPatience, q.patience + q.maxPatience * 0.08);
+          });
+        }
+      }
+
+      const fast = patienceRatio > 0.6 && cur.mistakes === 0;
+      const repGain = (fast ? 3 : 2) + (clean && this.streak >= 4 ? 1 : 0);
       this.economy.changeReputation(repGain);
       this.state.today.served += 1;
 
@@ -440,7 +598,7 @@
       setTimeout(() => this.audio.sfx('success'), 140);
       this.renderer.hop();
       this.setOwnerMood('happy', 1.4);
-      this.customers.emote(cur, '😊', 2.4);
+      this.customers.emote(cur, this.streak >= 4 ? '🤩' : '😊', 2.4);
       this.renderer.addFloat('+' + D.formatRp(sale.total + extraEarn), 348, 150, '#7bf08b');
       this.say(cur, line);
       this.customers.leave(cur, 'happy');
@@ -452,8 +610,12 @@
     declareOutOfStock() {
       const cur = this.customers.current();
       if (!cur || cur.state !== 'ordering') return;
-      if (this.transactions.canFulfill(cur.order)) {
+      const canDo = cur.isContextual
+        ? this.transactions.canFulfillContextual(cur.contextual, cur.order)
+        : this.transactions.canFulfill(cur.order);
+      if (canDo) {
         this.audio.sfx('wrong');
+        this.breakStreak();
         cur.patience = Math.max(4, cur.patience - cur.maxPatience * 0.15);
         this.say(cur, pick(D.LINES.lie));
         this.customers.emote(cur, '😠', 2.0);
@@ -476,6 +638,7 @@
       const isCur = c === this.customers.current() || c === this.customers.queue[0];
       this.audio.sfx('angry');
       this.state.today.angry += 1;
+      this.breakStreak();
       this.economy.changeReputation(-4);
       if (isCur) this.transactions.clear();
       this.say(c, pick(D.LINES.angry));
@@ -609,6 +772,12 @@
       }
       if (!this.state || this.isBlocked()) return;
 
+      if (this.callCooldown > 0) {
+        const prevReady = this.callCooldown <= 0;
+        this.callCooldown = Math.max(0, this.callCooldown - dt);
+        if (!prevReady && this.callCooldown === 0) this.ui.renderHUD();
+      }
+
       const s = this.state;
       if (s.phase === 'open') {
         const minPerSec = ((D.DAY.closeHour - D.DAY.openHour) * 60) / D.DAY.realSeconds;
@@ -616,10 +785,25 @@
         if (s.clockMin >= D.DAY.closeHour * 60) {
           s.clockMin = D.DAY.closeHour * 60;
           s.phase = 'closing';
+          this.inRush = false;
+          this.rushLabel = '';
+          this.syncMusicTempo();
           this.closeDelay = 0.9;
           this.ui.renderAll();
           this.ui.toast('Jam 20:00 — Jam tutup! Layani pelanggan terakhir.', 'info');
         } else {
+          const rush = D.getRushWindow(s.activeBranch, s.clockMin);
+          const nowRush = !!rush;
+          if (nowRush !== this.inRush) {
+            this.inRush = nowRush;
+            this.rushLabel = rush ? rush.label : '';
+            this.syncMusicTempo();
+            if (nowRush) {
+              this.audio.sfx('rush');
+              this.ui.toast('⚡ JAM RAMAI: ' + rush.label + ' (Bonus +' + D.formatRp(D.RUSH_BONUS) + '/transaksi!)', 'warn');
+            }
+            this.ui.renderHUD();
+          }
           const m = Math.floor(s.clockMin);
           if (m !== this.lastClockMin) {
             this.lastClockMin = m;

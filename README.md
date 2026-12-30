@@ -1,10 +1,16 @@
-# Warung Simulator 2D (v2.0.0)
+# Warung Simulator 2D (v2.1.0)
 
 > *"Modal pas-pasan, pelanggan banyak maunya."*
 
 Game simulasi mengelola warung kelontong & jaringan cabang khas Indonesia bergaya **2D Pixel Art 16-bit** (orientasi **landscape**, resolusi dasar `480×270`), dibangun dengan **HTML5, CSS3, JavaScript, Canvas API, Web Audio API**, dan dibungkus menjadi aplikasi Android (APK) menggunakan **Capacitor**. 100% dapat dimainkan secara **offline**.
 
-## Pembaruan Utama v2.0.0 — Buka Cabang & 12 Upgrade
+## Pembaruan Utama v2.1.0 — Paket Anti-Bosan & Tempo Kilat
+- **🔥 Combo Streak:** Layani pelanggan cepat & tanpa salah berturut-turut untuk bonus beruntun (`x2` +Rp300, `x3` +Rp600 + pulihkan kesabaran antrean, `x4` +Rp1.000 +1 Rep, `x5+` **⚡ ON FIRE** +Rp1.500 + aura pixel-art & musik makin cepat).
+- **⚡ Jam Ramai (Rush Hour):** Dua gelombang puncak harian sesuai karakter tiap cabang (misal *Bel Bubaran Sekolah* atau *Jam Lapar Anak Kos*): kedatangan pelanggan 2× lebih rapat + bonus **+Rp400** tiap transaksi!
+- **📣 Panggil Pelanggan & ⏩ Tempo `1× / 2× / 3×` di HUD:** Hilangkan waktu bengong—panggil pelanggan seketika saat meja kosong atau percepat tempo langsung dari HUD atas.
+- **🧠 Pesanan Kontekstual (Tanpa Auto-Highlight):** Matikan sorotan tombol hijau otomatis secara bawaan dan hadirkan pesanan teka-teki, bebas pilih kategori (*Minuman Bebas*, *Pengganjal Perut*), serta racikan *Paket Budget* dengan **Bonus Cerdas +Rp500**!
+
+## Pembaruan v2.0.0 — Buka Cabang & 12 Upgrade
 
 ### 1. Sistem Buka Cabang Warung (4 Lokasi Unik)
 - **Warung Berkah Pusat** *(awal)* — Gang perumahan, terpal hijau-putih, operasional ringan.

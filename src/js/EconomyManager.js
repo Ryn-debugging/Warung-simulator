@@ -12,6 +12,7 @@
     return {
       revenue: 0, cogs: 0, stockSpend: 0, operational: 0, upgradeSpend: 0, branchSpend: 0, changeLoss: 0,
       served: 0, angry: 0, wrong: 0, outOfStock: 0, sold: {},
+      bestStreak: 0, comboBonusTotal: 0, rushBonusTotal: 0, contextualBonusTotal: 0,
       startMoney: state.money, startRep: state.reputation,
     };
   }
@@ -45,6 +46,15 @@
         for (const id in soldMap) t.sold[id] = (t.sold[id] || 0) + soldMap[id];
       }
       this.state.stats.totalRevenue += amount;
+    }
+
+    /** Catat rekor streak tertinggi hari ini & sepanjang permainan. */
+    recordStreak(streak) {
+      const t = this.state.today;
+      if (t && streak > (t.bestStreak || 0)) t.bestStreak = streak;
+      if (this.state.stats && streak > (this.state.stats.bestStreak || 0)) {
+        this.state.stats.bestStreak = streak;
+      }
     }
 
     /**
@@ -153,6 +163,7 @@
       s.stats.daysPlayed += 1;
       s.stats.totalServed += t.served;
       s.stats.totalAngry += t.angry;
+      if ((t.bestStreak || 0) > (s.stats.bestStreak || 0)) s.stats.bestStreak = t.bestStreak;
       if (t.revenue > s.stats.bestDayRevenue) s.stats.bestDayRevenue = t.revenue;
       return {
         day: s.day,
@@ -164,6 +175,10 @@
         upgradeSpend: t.upgradeSpend, branchSpend: t.branchSpend || 0,
         changeLoss: t.changeLoss,
         served: t.served, angry: t.angry, wrong: t.wrong, outOfStock: t.outOfStock,
+        bestStreak: t.bestStreak || 0,
+        comboBonusTotal: t.comboBonusTotal || 0,
+        rushBonusTotal: t.rushBonusTotal || 0,
+        contextualBonusTotal: t.contextualBonusTotal || 0,
         sold: Object.assign({}, t.sold),
         startMoney: t.startMoney, endMoney: s.money,
         startRep: t.startRep, endRep: s.reputation,

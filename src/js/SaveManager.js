@@ -9,7 +9,7 @@
   const SAVE_KEY = 'warungsim_save_v1';
   const SETTINGS_KEY = 'warungsim_settings_v1';
   const VERSION = 2;
-  const DEFAULT_SETTINGS = { music: 0.5, sfx: 0.8, easyChange: true, daySpeed: 1 };
+  const DEFAULT_SETTINGS = { music: 0.5, sfx: 0.8, easyChange: true, itemHint: false, daySpeed: 1 };
 
   function storage() {
     if (SaveManager._storage) return SaveManager._storage;
@@ -65,7 +65,7 @@
         stock, avgCost,
         event: { id: 'normal', itemId: null, borongDone: false },
         today: null,
-        stats: { totalRevenue: 0, totalServed: 0, totalAngry: 0, daysPlayed: 0, bestDayRevenue: 0, branchIncomeTotal: 0 },
+        stats: { totalRevenue: 0, totalServed: 0, totalAngry: 0, daysPlayed: 0, bestDayRevenue: 0, branchIncomeTotal: 0, bestStreak: 0 },
         savedAt: Date.now(),
       };
     },

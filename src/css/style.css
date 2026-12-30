@@ -1076,3 +1076,112 @@ html, body {
   border-color: var(--green);
 }
 
+/* ---------- Fitur v2.1.0: Combo Streak, Jam Ramai, Tempo & Kontekstual ---------- */
+.chip.rush {
+  background: linear-gradient(180deg, #8b1e16, #5e110c);
+  border-color: #ffe066;
+  color: #fff3b0;
+  animation: pulseBadge 0.9s ease-in-out infinite alternate;
+}
+
+.chip.streak {
+  background: linear-gradient(180deg, #9a3412, #5c1d0c);
+  border-color: #ffb74d;
+  color: #ffe082;
+  padding: 4px 8px;
+}
+
+.chip.streak.hot {
+  background: linear-gradient(180deg, #b91c1c, #7f1d1d);
+  border-color: #fff176;
+  color: #fffde7;
+  animation: pulseBadge 0.6s ease-in-out infinite alternate;
+}
+
+.hud-btn.speed-btn {
+  font-size: 12px;
+  font-weight: 900;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.hud-btn.speed-btn.fast {
+  background: #fff3c4;
+  border-color: #b45309;
+  color: #7c2d12;
+}
+
+.hud-btn.call-btn {
+  background: #ffe066;
+}
+
+.hud-btn.call-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hud-btn.call-btn.pulse {
+  background: #ffd54f;
+  animation: pulseBadge 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes pulseBadge {
+  from { transform: scale(1); filter: brightness(1); }
+  to { transform: scale(1.05); filter: brightness(1.1); }
+}
+
+.tag.ctx-tag {
+  background: #f3e8ff;
+  color: #581c87;
+  border-color: #9333ea;
+}
+
+.order-chip.ctx {
+  background: #f3e8ff;
+  border-color: #9333ea;
+  color: #581c87;
+}
+.order-chip.ctx.done {
+  background: #d6f5dc;
+  border-color: var(--green);
+  color: var(--green-dark);
+}
+.order-chip.ctx.over {
+  background: #ffe1de;
+  border-color: var(--red);
+  color: var(--red-dark);
+}
+
+.order-ask-btn,
+.order-call-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.order-ask-btn {
+  background: #fff7d6;
+  color: #7c2d12;
+}
+
+.order-call-btn {
+  background: var(--gold);
+  color: var(--ink);
+  padding: 3px 9px;
+}
+
+.order-ask-btn:active,
+.order-call-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+

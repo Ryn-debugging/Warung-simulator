@@ -17,9 +17,9 @@ function makeMemoryStorage() {
   };
 }
 
-describe('PRD 5.3 & v2.0.0 — Data barang, cabang & InventoryManager', () => {
+describe('PRD 5.3 & v2.1.0 — Data barang, cabang & InventoryManager', () => {
   it('memuat 5 barang awal, 4 cabang, dan 12 upgrade (8 cabang + 4 global)', () => {
-    assert.equal(DATA.APP_VERSION, '2.0.0');
+    assert.equal(DATA.APP_VERSION, '2.1.0');
     assert.equal(DATA.ITEMS.length, 5);
     assert.equal(DATA.BRANCHES.length, 4);
     assert.equal(DATA.UPGRADES.length, 8);
@@ -184,3 +184,68 @@ describe('PRD 10 & v2.0.0 — SaveManager & Migrasi v1 -> v2', () => {
     assert.equal(SaveManager.load().ok, false);
   });
 });
+
+describe('v2.1.0 — Combo Streak, Jam Ramai (Rush Hour) & Pesanan Kontekstual', () => {
+  it('menghitung tingkat bonus Combo Streak dan jadwal Jam Ramai tiap cabang', () => {
+    assert.equal(DATA.comboBonus(0), 0);
+    assert.equal(DATA.comboBonus(1), 0);
+    assert.equal(DATA.comboBonus(2), 300);
+    assert.equal(DATA.comboBonus(3), 600);
+    assert.equal(DATA.comboBonus(4), 1000);
+    assert.equal(DATA.comboBonus(7), 1500);
+
+    // Jam 08:15 belum Rush Hour di Pusat, jam 12:00 adalah Rush Hour
+    assert.equal(DATA.getRushWindow('pusat', 8 * 60 + 15), null);
+    assert.ok(DATA.getRushWindow('pusat', 12 * 60));
+    // Cabang Kampus punya Rush Hour malam (17:30 - 19:45)
+    assert.ok(DATA.getRushWindow('kampus', 18 * 60 + 30));
+
+    // Default itemHint dimatikan agar tidak autopilot
+    SaveManager._storage = makeMemoryStorage();
+    const st = SaveManager.loadSettings();
+    assert.equal(st.itemHint, false);
+  });
+
+  it('memvalidasi Pesanan Kontekstual kategori bebas dan paket budget dengan akurat', () => {
+    const state = SaveManager.createNewState();
+    state.stock = { air: 3, mie: 2, kopi: 3, susu: 1, keripik: 2 };
+    const inv = new InventoryManager(state);
+    const eco = new EconomyManager(state);
+    const tx = new TransactionManager(state, inv, eco);
+
+    // 1. Kategori bebas: 2 Minuman (air / kopi / susu)
+    const catCtx = { kind: 'category', allowed: ['air', 'kopi', 'susu'], qty: 2, label: 'Minuman Bebas', revealed: false };
+    assert.equal(tx.canFulfillContextual(catCtx, {}), true);
+    tx.add('air');
+    assert.equal(tx.checkContextual(catCtx).match, false); // baru 1
+    tx.add('mie');
+    assert.equal(tx.checkContextual(catCtx).match, false); // mie bukan minuman
+    tx.removeOne('mie');
+    tx.add('susu');
+    assert.equal(tx.checkContextual(catCtx).match, true); // 1 air + 1 susu = 2 minuman valid!
+
+    // 2. Paket budget: minimal 2 barang dengan total <= Rp6.000
+    tx.clear();
+    const budCtx = { kind: 'budget', minQty: 2, maxTotal: 6000, label: 'Paket Hemat', revealed: false };
+    assert.equal(tx.canFulfillContextual(budCtx, {}), true); // 2 kopi = Rp5.000 <= Rp6.000
+    tx.add('susu');
+    tx.add('mie'); // Rp4.000 + Rp3.500 = Rp7.500 > Rp6.000
+    assert.equal(tx.checkContextual(budCtx).match, false);
+    tx.clear();
+    tx.add('kopi');
+    tx.add('air'); // Rp2.500 + Rp3.000 = Rp5.500 <= Rp6.000
+    assert.equal(tx.checkContextual(budCtx).match, true);
+
+    // Bila stok murah habis dan sisa 1 susu saja, paket budget minQty 2 tidak bisa dipenuhi
+    state.stock = { air: 0, mie: 0, kopi: 0, susu: 1, keripik: 0 };
+    assert.equal(tx.canFulfillContextual(budCtx, {}), false);
+
+    // Rekor streak tercatat di laporan harian
+    eco.startDay();
+    eco.recordStreak(4);
+    const rep = eco.closeDay();
+    assert.equal(rep.bestStreak, 4);
+    assert.equal(state.stats.bestStreak, 4);
+  });
+});
+

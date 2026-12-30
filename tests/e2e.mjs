@@ -211,18 +211,77 @@ async function main() {
     }
     await evalJS(`document.getElementById('btn-pay-give').click()`);
     await sleep(200);
-    // Saldo bertambah: harga pesanan + bonus gorengan Rp1.000
+    // Saldo bertambah: harga pesanan + bonus gorengan Rp1.000 (dan auto-highlight mati secara default)
     assert.equal(await evalJS(`window.game.state.money`), moneyBefore + pay.total + 1000);
+    assert.equal(await evalJS(`window.game.streak`), 1);
+    assert.equal(await evalJS(`document.querySelectorAll('.item-btn.needed').length`), 0);
     for (const [id, qty] of Object.entries(order)) {
       assert.equal(await evalJS(`window.game.state.stock['${id}']`), stockBefore[id] - qty);
     }
 
-    // 6. Tutup warung -> Laporan Harian memuat Setoran Cabang Pusat -> Hari 2
+    // 5b. v2.1.0: Uji tombol Kecepatan (1x -> 2x -> 3x -> 1x), Jam Ramai, Panggil Pelanggan, Pesanan Kontekstual & Combo x2!
+    await evalJS(`document.getElementById('btn-speed').click()`);
+    assert.equal(await evalJS(`window.game.settings.daySpeed`), 2);
+    await evalJS(`document.getElementById('btn-speed').click()`);
+    assert.equal(await evalJS(`window.game.settings.daySpeed`), 3);
+    await evalJS(`document.getElementById('btn-speed').click()`);
+    assert.equal(await evalJS(`window.game.settings.daySpeed`), 1);
+
+    // Masuk ke Jam Ramai Cabang Sekolah (11:30) + Panggil Pelanggan Kontekstual
+    await evalJS(`
+      window.game.customers.reset();
+      window.game.customers.spawnCount = 1;
+      window.game.customers.spawnTimer = 999;
+      window.game.state.clockMin = 11.5 * 60;
+      window.game.update(0.05);
+    `);
+    assert.equal(await evalJS(`window.game.inRush`), true);
+    assert.equal(await evalJS(`document.getElementById('hud-clock').classList.contains('rush')`), true);
+
+    await evalJS(`document.getElementById('btn-call').click()`);
+    assert.equal(await evalJS(`window.game.customers.queue.length`), 1);
+    // Paksa pelanggan kedua membawa pesanan kontekstual kategori minuman bebas & tiba di kasir
+    await evalJS(`
+      const c2 = window.game.customers.queue[0];
+      c2.isContextual = true;
+      c2.contextual = { kind: 'category', allowed: ['air', 'kopi', 'susu'], qty: 2, label: 'Minuman Bebas', revealed: false };
+      c2.line = 'Bang, haus berat! Pilihin minuman apa aja 2 biji!';
+      c2.x = 350.2;
+      window.game.update(0.05);
+    `);
+    await sleep(150);
+    assert.equal(await evalJS(`!!document.querySelector('.order-chip.ctx')`), true);
+    const moneyBefore2 = await evalJS(`window.game.state.money`);
+    // Pilih 2 Air Mineral untuk pesanan kategori Minuman Bebas
+    await evalJS(`document.querySelector('.item-btn[data-id="air"]').click()`);
+    await evalJS(`document.querySelector('.item-btn[data-id="air"]').click()`);
+    const expectedSale2 = await evalJS(`window.game.transactions.total()`);
+    await evalJS(`document.getElementById('btn-submit').click()`);
+    await sleep(150);
+    assert.equal(await evalJS(`window.game.customers.current().state`), 'paying');
+    const pay2 = await evalJS(`({ total: window.game.customers.current().total, cash: window.game.customers.current().cash })`);
+    let need2 = pay2.cash - pay2.total;
+    for (const d of [20000, 10000, 5000, 2000, 1000, 500]) {
+      while (need2 >= d) {
+        await evalJS(`document.querySelector('.change-btn.denom-${d}').click()`);
+        need2 -= d;
+      }
+    }
+    await evalJS(`document.getElementById('btn-pay-give').click()`);
+    await sleep(180);
+    // Streak naik jadi 2 -> dapat Gorengan (+1000) + Kontekstual (+500) + Jam Ramai (+400) + Combo x2 (+300) = +2200!
+    assert.equal(await evalJS(`window.game.streak`), 2);
+    assert.equal(await evalJS(`!document.getElementById('hud-streak').classList.contains('hidden')`), true);
+    assert.equal(await evalJS(`window.game.state.money`), moneyBefore2 + expectedSale2 + 1000 + 500 + 400 + 300);
+
+    // 6. Tutup warung -> Laporan Harian memuat Setoran Cabang Pusat & Rekor Combo -> Hari 2
     await evalJS(`window.game.closeWarungEarly()`);
     await sleep(1100);
     assert.equal(await evalJS(`window.game.ui.modalType`), 'report');
     const hasBranchDeposit = await evalJS(`document.getElementById('modal-body').textContent.includes('Setoran Cabang Lain')`);
+    const hasStreakReport = await evalJS(`document.getElementById('modal-body').textContent.includes('Rekor Combo Streak')`);
     assert.equal(hasBranchDeposit, true, 'Laporan harian harus menampilkan Setoran Cabang Lain');
+    assert.equal(hasStreakReport, true, 'Laporan harian harus menampilkan Rekor Combo Streak');
     await shot('v2_05_report_branches');
     await evalJS(`document.querySelector('#modal-actions .primary').click()`);
     await sleep(200);
@@ -237,7 +296,7 @@ async function main() {
     assert.equal(await evalJS(`window.game.state.activeBranch`), 'sekolah');
 
     assert.equal(errors.length, 0, 'Console/page errors: ' + errors.join('; '));
-    console.log('E2E PASS (v2.0.0): Cabang, 12 Upgrade, QRIS, Gorengan, Laporan & Save/Load OK (0 error).');
+    console.log('E2E PASS (v2.1.0): Combo Streak, Jam Ramai, Panggil, Kecepatan, Kontekstual, Cabang & Save/Load OK (0 error).');
   } finally {
     if (ws) ws.close();
     chrome.kill();
