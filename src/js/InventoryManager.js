@@ -44,7 +44,7 @@
       if (!it) return 0;
       const u = this.activeUpgrades();
       const br = this.activeBranchDef();
-      const cold = u.kulkas && it.cat === 'Minuman' ? D.COLD_BONUS : 0;
+      const cold = u.kulkas && (it.cold || it.id === 'air' || it.id === 'susu') ? D.COLD_BONUS : 0;
       return it.sell + cold + (br.priceBonus || 0);
     }
 

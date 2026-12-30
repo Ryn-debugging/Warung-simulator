@@ -63,6 +63,7 @@
         // Referensi praktis yang selalu sinkron ke upgrade cabang aktif
         upgrades: branches.pusat.upgrades,
         stock, avgCost,
+        kasbon: [],
         event: { id: 'normal', itemId: null, borongDone: false },
         today: null,
         stats: { totalRevenue: 0, totalServed: 0, totalAngry: 0, daysPlayed: 0, bestDayRevenue: 0, branchIncomeTotal: 0, bestStreak: 0 },
@@ -90,7 +91,7 @@
       return D.BRANCHES.map((b) => b.id).filter((id) => state.branches[id] && state.branches[id].unlocked);
     },
 
-    /** Validasi + migrasi otomatis v1 -> v2. Mengembalikan { ok, state, error }. */
+    /** Validasi + migrasi otomatis v1/v2 -> v2.2. Mengembalikan { ok, state, error }. */
     validate(obj) {
       if (!obj || typeof obj !== 'object') return { ok: false, error: 'Data kosong' };
       if (obj.version !== 1 && obj.version !== VERSION) {
@@ -102,17 +103,23 @@
       if (!obj.stock || typeof obj.stock !== 'object') return { ok: false, error: 'Data inventaris rusak' };
       for (const it of D.ITEMS) {
         const v = obj.stock[it.id];
-        if (!isNum(v) || v < 0) return { ok: false, error: 'Stok ' + it.name + ' tidak valid' };
+        if (v !== undefined && (!isNum(v) || v < 0)) {
+          return { ok: false, error: 'Stok ' + it.name + ' tidak valid' };
+        }
       }
 
       const base = SaveManager.createNewState();
       const s = Object.assign({}, base, obj, { version: VERSION });
       s.day = Math.floor(s.day);
       s.reputation = Math.max(0, Math.min(100, s.reputation));
+      s.stock = Object.assign({}, base.stock, obj.stock);
       s.avgCost = Object.assign({}, base.avgCost, obj.avgCost || {});
       s.stats = Object.assign({}, base.stats, obj.stats || {});
       s.event = Object.assign({}, base.event, obj.event || {});
       s.globalUpgrades = Object.assign({}, emptyGlobalUpgrades(), obj.globalUpgrades || {});
+      s.kasbon = Array.isArray(obj.kasbon)
+        ? obj.kasbon.filter((k) => k && typeof k.name === 'string' && isNum(k.amount) && k.amount > 0)
+        : [];
 
       // Bangun struktur cabang (migrasi mulus dari v1 ke v2)
       const branches = defaultBranches();

@@ -17,10 +17,10 @@ function makeMemoryStorage() {
   };
 }
 
-describe('PRD 5.3 & v2.1.0 — Data barang, cabang & InventoryManager', () => {
-  it('memuat 5 barang awal, 4 cabang, dan 12 upgrade (8 cabang + 4 global)', () => {
-    assert.equal(DATA.APP_VERSION, '2.1.0');
-    assert.equal(DATA.ITEMS.length, 5);
+describe('PRD 5.3 & v2.2.0 — Data barang, cabang & InventoryManager', () => {
+  it('memuat 8 barang warung, 4 cabang, dan 12 upgrade (8 cabang + 4 global)', () => {
+    assert.equal(DATA.APP_VERSION, '2.2.0');
+    assert.equal(DATA.ITEMS.length, 8);
     assert.equal(DATA.BRANCHES.length, 4);
     assert.equal(DATA.UPGRADES.length, 8);
     assert.equal(DATA.GLOBAL_UPGRADES.length, 4);
@@ -31,6 +31,9 @@ describe('PRD 5.3 & v2.1.0 — Data barang, cabang & InventoryManager', () => {
     assert.deepEqual([byId.kopi.buy, byId.kopi.sell], [1500, 2500]);
     assert.deepEqual([byId.susu.buy, byId.susu.sell], [3000, 4000]);
     assert.deepEqual([byId.keripik.buy, byId.keripik.sell], [2000, 3000]);
+    assert.deepEqual([byId.kopiseduh.buy, byId.kopiseduh.sell], [2000, 3500]);
+    assert.deepEqual([byId.galon.buy, byId.galon.sell], [4000, 6000]);
+    assert.deepEqual([byId.gas.buy, byId.gas.sell], [16000, 20000]);
   });
 
   it('menghitung kapasitas (rak + ekspansi), kulkas, bonus harga cabang, grosir & diskon', () => {
@@ -248,4 +251,31 @@ describe('v2.1.0 — Combo Streak, Jam Ramai (Rush Hour) & Pesanan Kontekstual',
     assert.equal(state.stats.bestStreak, 4);
   });
 });
+
+describe('v2.2.0 — Buku Kasbon, Pelunasan & Barang Baru', () => {
+  it('mencatat kasbon hari ini dan melunasinya di hari berikutnya', () => {
+    const state = SaveManager.createNewState();
+    const eco = new EconomyManager(state);
+    eco.startDay();
+    const moneyDay1 = state.money;
+
+    eco.addKasbon('Pak Budi', 20000, 16000, { gas: 1 });
+    assert.equal(eco.totalKasbon(), 20000);
+    assert.equal(state.money, moneyDay1); // belum ada uang tunai hari ini
+
+    const rep1 = eco.closeDay();
+    assert.equal(rep1.kasbonGiven, 20000);
+
+    // Hari ke-2: kasbon jatuh tempo dilunasi
+    state.day = 2;
+    eco.startDay();
+    const collected = eco.collectDueKasbon(() => 0.1); // pasti bayar + tip
+    assert.equal(collected.paidCount, 1);
+    assert.equal(collected.totalPaid, 20000);
+    assert.equal(collected.tipTotal, 500);
+    assert.equal(eco.totalKasbon(), 0);
+    assert.equal(state.money, rep1.endMoney + 20500);
+  });
+});
+
 

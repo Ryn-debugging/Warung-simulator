@@ -39,8 +39,10 @@
         clock: $('hud-clock'),
         branchBtn: $('btn-branch'),
         streak: $('hud-streak'),
+        btnSales: $('btn-sales'),
         btnCall: $('btn-call'),
         btnSpeed: $('btn-speed'),
+        btnKasbon: $('btn-kasbon'),
         rep: $('hud-rep'),
         toasts: $('toasts'),
         panel: $('panel'),
@@ -57,6 +59,8 @@
         orderList: $('order-list'),
         itemGrid: $('item-grid'),
         changeGrid: $('change-grid'),
+        kasbonCard: $('kasbon-card'),
+        kasbonDesc: $('kasbon-desc'),
         cartView: $('cart-view'),
         cartTotal: $('cart-total'),
         cartList: $('cart-list'),
@@ -104,8 +108,10 @@
       tap('menu-credits', () => { g.audio.sfx('ui'); this.openCredits(); });
 
       tap('btn-branch', () => { g.audio.sfx('ui'); this.openBranches(); });
+      tap('btn-sales', () => { g.audio.sfx('ui'); this.openSales(); });
       tap('btn-call', () => { g.callCustomer(); });
       tap('btn-speed', () => { g.audio.sfx('ui'); g.cycleSpeed(); });
+      tap('btn-kasbon', () => { g.audio.sfx('ui'); this.openKasbon(); });
       tap('btn-supplier', () => { g.audio.sfx('ui'); this.openSupplier(); });
       tap('btn-upgrade', () => { g.audio.sfx('ui'); this.openUpgrade(); });
       tap('btn-pause', () => { g.audio.sfx('ui'); this.openPause(); });
@@ -121,6 +127,8 @@
 
       tap('btn-pay-reset', () => { g.resetChange(); });
       tap('btn-pay-give', () => { g.giveChange(); });
+      tap('btn-kasbon-yes', () => { g.approveKasbon(); });
+      tap('btn-kasbon-no', () => { g.denyKasbon(); });
 
       this.el.modal.addEventListener('click', (e) => {
         if (e.target === this.el.modal && this.modalType !== 'report' && this.modalType !== 'confirm') {
@@ -254,6 +262,21 @@
         this.el.btnSpeed.textContent = '⏩ ' + spd + '×';
         this.el.btnSpeed.classList.toggle('fast', spd > 1);
       }
+      if (this.el.btnSales) {
+        const hasSales = !!(g.salesOffer && s.phase === 'open');
+        this.el.btnSales.classList.toggle('hidden', !hasSales);
+        if (hasSales) {
+          this.el.btnSales.textContent = '🚚 ' + Math.ceil(g.salesOffer.timer) + 's';
+        }
+      }
+      if (this.el.btnKasbon) {
+        const nKasbon = (s.kasbon || []).length;
+        this.el.btnKasbon.textContent = nKasbon > 0 ? '📒' + nKasbon : '📒';
+        this.el.btnKasbon.classList.toggle('has-debt', nKasbon > 0);
+        this.el.btnKasbon.title = nKasbon > 0
+          ? 'Buku Kasbon: ' + nKasbon + ' catatan (' + D.formatRp(g.economy.totalKasbon()) + ')'
+          : 'Buku Kasbon Tetangga (Kosong)';
+      }
       if (this.el.btnCall && g.customers) {
         const isOpen = s.phase === 'open';
         const qLen = g.customers.queue.length;
@@ -324,6 +347,7 @@
       const s = g.state;
       const cur = g.customers.current();
       const paying = !!(cur && cur.state === 'paying');
+      const kasbonMode = !!(paying && cur.wantsKasbon);
       const hiddenCtx = !!(cur && cur.isContextual && cur.contextual && !cur.contextual.revealed && !paying);
 
       if (cur) {
@@ -418,7 +442,8 @@
       }
 
       this.el.itemGrid.classList.toggle('hidden', paying);
-      this.el.changeGrid.classList.toggle('hidden', !paying);
+      this.el.changeGrid.classList.toggle('hidden', !paying || kasbonMode);
+      if (this.el.kasbonCard) this.el.kasbonCard.classList.toggle('hidden', !kasbonMode);
       this.el.cartView.classList.toggle('hidden', paying);
       this.el.payView.classList.toggle('hidden', !paying);
 
@@ -468,7 +493,21 @@
         this.el.btnSubmit.disabled = !cur || ids.length === 0;
         this.el.btnClear.disabled = ids.length === 0;
         this.el.btnHabis.disabled = !cur;
+      } else if (kasbonMode) {
+        this.el.payTotal.textContent = D.formatRp(cur.total);
+        this.el.payCash.textContent = '📒 Kasbon';
+        this.el.payHintRow.classList.add('hidden');
+        this.el.payGiven.textContent = 'Besok (Hari ' + (s.day + 1) + ')';
+        this.el.payGiven.classList.remove('match');
+        this.el.btnPayReset.disabled = true;
+        this.el.btnPayGive.disabled = true;
+        this.el.btnPayGive.textContent = 'Pilih di Tengah';
+        if (this.el.kasbonDesc) {
+          this.el.kasbonDesc.textContent =
+            cur.name + ' ingin kasbon sebesar ' + D.formatRp(cur.total) + ' dan berjanji melunasinya besok pagi.';
+        }
       } else {
+        this.el.btnPayGive.disabled = false;
         const need = cur.cash - cur.total;
         this.el.payTotal.textContent = D.formatRp(cur.total);
         this.el.payCash.textContent = cur.isQris ? '📱 QRIS (' + D.formatRp(cur.cash) + ')' : D.formatRp(cur.cash);
@@ -749,6 +788,89 @@
       });
     }
 
+    // ---------- Modal: Buku Kasbon (v2.2.0) ----------
+    openKasbon() {
+      const g = this.game;
+      const s = g.state;
+      const list = s.kasbon || [];
+      const total = g.economy.totalKasbon();
+      const rows = list.length
+        ? list.map((k) =>
+          '<div class="upg-row">' +
+            '<div class="upg-info">' +
+              '<div class="upg-name">📒 ' + esc(k.name) + '</div>' +
+              '<div class="upg-desc">Jatuh tempo: Hari ' + k.dueDay + (k.delayed ? ' (sempat tertunda)' : '') + '</div>' +
+            '</div>' +
+            '<div class="upg-act"><b class="warn">' + D.formatRp(k.amount) + '</b></div>' +
+          '</div>'
+        ).join('')
+        : '<div class="banner-info">Belum ada tetangga yang mencatat kasbon. Pelanggan setia sesekali akan meminta kasbon saat lupa bawa dompet!</div>';
+
+      const body =
+        '<div class="modal-bar">' +
+          '<span>Total Piutang: <b class="warn">' + D.formatRp(total) + '</b></span>' +
+          '<span>Catatan: <b>' + list.length + ' orang</b></span>' +
+        '</div>' +
+        '<div class="upg-list">' + rows + '</div>';
+
+      this.openModal('kasbon', '📒 Buku Kasbon Tetangga', body, [
+        { label: 'Tutup', cls: 'primary', onClick: () => this.closeModal() },
+      ]);
+    }
+
+    // ---------- Modal: Sales Keliling Flash-Sale (v2.2.0) ----------
+    openSales() {
+      const g = this.game;
+      const s = g.state;
+      const offer = g.salesOffer;
+      if (!offer) {
+        this.toast('Sales keliling sudah berangkat.', 'info');
+        return;
+      }
+      const cap = g.inventory.capacity();
+      const rows = offer.items.map((it) => {
+        const st = g.inventory.stock(it.id);
+        const space = g.inventory.spaceFor(it.id);
+        const q5 = Math.min(5, space);
+        const q3 = Math.min(3, space);
+        const can3 = q3 > 0 && s.money >= it.price * q3;
+        const can5 = q5 > 0 && s.money >= it.price * q5;
+        return (
+          '<div class="sup-row">' +
+            '<img class="sup-ico" src="' + Sprites.iconURL(it.id, 4) + '" alt="" />' +
+            '<div class="sup-info">' +
+              '<div class="sup-name">' + esc(it.name) + ' <span class="sup-st">(' + st + '/' + cap + ')</span></div>' +
+              '<div class="sup-price"><s class="old-p">' + D.formatRp(it.normalBuy) + '</s> <b class="disc">' + D.formatRp(it.price) + '</b> (−45%!)</div>' +
+            '</div>' +
+            '<div class="sup-ctrl">' +
+              '<button type="button" class="btn tiny primary sales-buy" data-id="' + it.id + '" data-qty="' + q3 + '" ' + (!can3 ? 'disabled' : '') + '>+' + (q3 || 3) + '</button>' +
+              '<button type="button" class="btn tiny warn sales-buy" data-id="' + it.id + '" data-qty="' + q5 + '" ' + (!can5 ? 'disabled' : '') + '>+' + (q5 || 5) + '</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      const body =
+        '<div class="modal-bar">' +
+          '<span>Saldo: <b class="ok">' + D.formatRp(s.money) + '</b></span>' +
+          '<span>⏳ Sisa waktu: <b class="err">' + Math.ceil(offer.timer) + ' dtk</b></span>' +
+        '</div>' +
+        '<div class="banner-ok">🚚 Promo kilat Sales Keliling! Beli stok grosir diskon 45% sebelum ia pergi!</div>' +
+        '<div class="sup-list">' + rows + '</div>';
+
+      this.openModal('sales', '🚚 Sales Keliling — Flash Sale!', body, [
+        { label: 'Selesai', cls: 'primary', onClick: () => this.closeModal() },
+      ]);
+
+      this.el.modalBody.querySelectorAll('.sales-buy').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.id;
+          const qty = parseInt(btn.dataset.qty, 10) || 3;
+          if (g.buySalesItem(id, qty)) this.openSales();
+        });
+      });
+    }
+
     // ---------- Modal: Laporan Harian ----------
     openReport(rep) {
       const g = this.game;
@@ -764,19 +886,21 @@
         : '';
 
       const profitCls = rep.netProfit >= 0 ? 'ok' : 'err';
-      const tempoBonus = (rep.comboBonusTotal || 0) + (rep.rushBonusTotal || 0) + (rep.contextualBonusTotal || 0);
+      const tempoBonus = (rep.comboBonusTotal || 0) + (rep.rushBonusTotal || 0) + (rep.contextualBonusTotal || 0) + (rep.catTipTotal || 0);
       const body =
         '<div class="rep-grid">' +
           '<div class="rep-sec">' +
             '<h4>Keuangan</h4>' +
             '<div class="rep-line"><span>Pendapatan Penjualan</span><b>' + D.formatRp(rep.revenue) + '</b></div>' +
-            (tempoBonus > 0 ? '<div class="rep-line ok"><span>↳ Termasuk Bonus Combo/Ramai/Cerdas</span><b>+' + D.formatRp(tempoBonus) + '</b></div>' : '') +
+            (tempoBonus > 0 ? '<div class="rep-line ok"><span>↳ Bonus Combo/Ramai/Cerdas/Kucing</span><b>+' + D.formatRp(tempoBonus) + '</b></div>' : '') +
+            (rep.kasbonCollected > 0 ? '<div class="rep-line ok"><span>↳ Pelunasan Kasbon</span><b>+' + D.formatRp(rep.kasbonCollected) + '</b></div>' : '') +
             '<div class="rep-line"><span>Harga Pokok (HPP)</span><span>−' + D.formatRp(rep.cogs) + '</span></div>' +
             '<div class="rep-line strong"><span>Keuntungan Kotor</span><b>' + D.formatRp(rep.grossProfit) + '</b></div>' +
             '<div class="rep-line"><span>Biaya Operasional</span><span>−' + D.formatRp(rep.operational) + '</span></div>' +
             (rep.branchIncomeTotal > 0 ? '<div class="rep-line ok"><span>Setoran Cabang Lain</span><b>+' + D.formatRp(rep.branchIncomeTotal) + '</b></div>' : '') +
             (rep.changeLoss > 0 ? '<div class="rep-line err"><span>Kelebihan Kembalian</span><span>−' + D.formatRp(rep.changeLoss) + '</span></div>' : '') +
             '<div class="rep-line strong ' + profitCls + '"><span>Keuntungan Bersih</span><b>' + D.formatRp(rep.netProfit) + '</b></div>' +
+            (rep.kasbonGiven > 0 ? '<div class="rep-line warn"><span>📒 Kasbon Dicatat (Bayar Besok)</span><span>' + D.formatRp(rep.kasbonGiven) + '</span></div>' : '') +
             '<div class="rep-line muted"><span>Belanja Stok / Upgrade / Cabang</span><span>' + D.formatRp(rep.stockSpend + rep.upgradeSpend + (rep.branchSpend || 0)) + '</span></div>' +
           '</div>' +
           '<div class="rep-sec">' +
@@ -911,10 +1035,10 @@
           '<p class="quote">"Modal pas-pasan, pelanggan banyak maunya."</p>' +
           '<p>Game simulasi mengelola warung kelontong & jaringan cabang khas Indonesia bergaya 2D Pixel Art 16-bit.</p>' +
           '<div class="cred-meta">' +
-            '<div><b>Versi:</b> ' + D.APP_VERSION + ' (Paket Anti-Bosan & Tempo Kilat)</div>' +
-            '<div><b>Fitur v2.1:</b> 🔥 Combo Streak, ⚡ Jam Ramai (Rush Hour), 📣 Panggil Pelanggan, ⏩ Tempo 1×/2×/3× di HUD, & 🧠 Pesanan Kontekstual</div>' +
+            '<div><b>Versi:</b> ' + D.APP_VERSION + ' (Paket Khas Warung & Anti-Bosan)</div>' +
+            '<div><b>Fitur v2.2:</b> 3 Barang Baru (Gas LPG 3kg, Isi Galon, Kopi Seduh), 📒 Buku Kasbon, 🚚 Sales Keliling (−45%), & 🐈 Kucing Oren</div>' +
+            '<div><b>Fitur v2.1:</b> 🔥 Combo Streak, ⚡ Jam Ramai, 📣 Panggil Pelanggan, ⏩ Tempo 1×/2×/3×, & 🧠 Pesanan Kontekstual</div>' +
             '<div><b>Fitur v2.0:</b> 4 Cabang Warung + Setoran Otomatis, 12 Upgrade, QRIS, Gorengan, Ekspansi 5 Antrean</div>' +
-            '<div><b>Teknologi:</b> HTML5, CSS3, JavaScript, Canvas API, Web Audio API, Capacitor Android</div>' +
           '</div>' +
         '</div>';
       this.openModal('credits', 'ℹ Kredit', body, [
@@ -926,10 +1050,10 @@
     openHelp(fromPause) {
       const body =
         '<ol class="help-list">' +
-          '<li><b>Persiapan Pagi:</b> Cek stok di <b>📦 Supplier</b>, pasang <b>🔨 Upgrade</b>, atau pindah lokasi di <b>🏪 Cabang</b>, lalu tekan <b>🏪 Buka Warung</b>.</li>' +
-          '<li><b>Anti-Bengong:</b> Meja kosong? Tekan <b>📣 Panggil</b> untuk langsung mendatangkan pelanggan, atau ubah kecepatan <b>⏩ 1×/2×/3×</b> di HUD atas!</li>' +
-          '<li><b>🧠 Pesanan Kontekstual:</b> Sebagian pelanggan memesan lewat teka-teki, kategori bebas, atau paket budget! Selesaikan tanpa salah (dan tanpa tombol <b>💡 Tanya</b>) untuk <b>Bonus Cerdas +Rp500</b>.</li>' +
-          '<li><b>🔥 Combo & ⚡ Jam Ramai:</b> Layani cepat tanpa salah berturut-turut untuk bonus uang hingga <b>+Rp1.500/transaksi</b>, terlebih saat <b>⚡ Jam Ramai</b>!</li>' +
+          '<li><b>8 Barang Khas Warung:</b> Selain 5 barang dasar, layani <b>Kopi Seduh</b>, <b>Isi Galon</b>, dan <b>Gas LPG 3kg</b> (bisa di-tap langsung di warung!).</li>' +
+          '<li><b>📒 Buku Kasbon:</b> Tetangga kadang lupa bawa dompet. Catat di Kasbon (+2 Rep) untuk dilunasi besok pagi—atau tolak halus bila modal tipis.</li>' +
+          '<li><b>🐈 Kucing Oren & 🚚 Sales:</b> Tap Kucing Oren sebelum ia mencuri stok (+Rp500 & +1 Rep)! Saat <b>🚚 Sales</b> mampir tengah hari, borong stok diskon 45%!</li>' +
+          '<li><b>🔥 Combo & 🧠 Kontekstual:</b> Jaga streak tanpa salah, gunakan <b>📣 Panggil</b> / <b>⏩ 1×–3×</b>, dan pecahkan pesanan teka-teki untuk bonus tambahan.</li>' +
         '</ol>';
       this.openModal('help', '❓ Cara Bermain', body, [
         { label: fromPause ? 'Kembali' : 'Mengerti!', cls: 'primary', onClick: () => (fromPause ? this.openPause() : this.closeModal()) },

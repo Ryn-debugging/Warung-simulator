@@ -6,15 +6,18 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = '2.1.0';
+  const APP_VERSION = '2.2.0';
 
-  /** PRD 5.3 — Data barang awal. */
+  /** PRD 5.3 + v2.2.0 — 8 Barang Warung Khas Indonesia. */
   const ITEMS = [
-    { id: 'air',     name: 'Air Mineral', cat: 'Minuman', buy: 2000, sell: 3000 },
-    { id: 'mie',     name: 'Mi Instan',   cat: 'Makanan', buy: 2500, sell: 3500 },
-    { id: 'kopi',    name: 'Kopi Sachet', cat: 'Minuman', buy: 1500, sell: 2500 },
-    { id: 'susu',    name: 'Susu Kotak',  cat: 'Minuman', buy: 3000, sell: 4000 },
-    { id: 'keripik', name: 'Keripik',     cat: 'Jajanan', buy: 2000, sell: 3000 },
+    { id: 'air',       name: 'Air Mineral',  cat: 'Minuman',      buy: 2000,  sell: 3000, cold: true },
+    { id: 'mie',       name: 'Mi Instan',    cat: 'Makanan',      buy: 2500,  sell: 3500 },
+    { id: 'kopi',      name: 'Kopi Sachet',  cat: 'Minuman',      buy: 1500,  sell: 2500 },
+    { id: 'susu',      name: 'Susu Kotak',   cat: 'Minuman',      buy: 3000,  sell: 4000, cold: true },
+    { id: 'keripik',   name: 'Keripik',      cat: 'Jajanan',      buy: 2000,  sell: 3000 },
+    { id: 'kopiseduh', name: 'Kopi Seduh',   cat: 'Minuman',      buy: 2000,  sell: 3500 },
+    { id: 'galon',     name: 'Isi Galon',    cat: 'Minuman',      buy: 4000,  sell: 6000 },
+    { id: 'gas',       name: 'Gas LPG 3kg',  cat: 'Rumah Tangga', buy: 16000, sell: 20000 },
   ];
 
   /** PRD 6.1 — Satu hari ±5 menit nyata (bisa dipercepat 2x/3x langsung dari HUD). */
@@ -24,7 +27,7 @@
     money: 60000,
     reputation: 50,
     baseCapacity: 20,
-    stock: { air: 6, mie: 6, kopi: 8, susu: 4, keripik: 6 },
+    stock: { air: 6, mie: 6, kopi: 8, susu: 4, keripik: 6, kopiseduh: 5, galon: 4, gas: 3 },
   };
 
   const OPERATIONAL_COST = 5000; // biaya operasional dasar cabang pusat
@@ -33,6 +36,9 @@
   const RUSH_BONUS = 400;        // bonus tambahan per transaksi saat Jam Ramai (Rush Hour)
   const CONTEXTUAL_BONUS = 500;  // bonus cerdas menyelesaikan pesanan kontekstual tanpa salah
   const CALL_COOLDOWN = 4.5;     // detik cooldown tombol Panggil Pelanggan saat ada antrean
+  const SALES_DISCOUNT = 0.45;   // diskon 45% dari Sales Keliling tengah hari
+  const CAT_TIP = 500;           // bonus rapih mengusir Kucing Oren tepat waktu
+  const CAT_DURATION = 6.5;      // detik sebelum Kucing Oren mencuri stok
   const MAX_QUEUE = 4;           // 1 di kasir + 3 antre (5 jika upgrade ekspansi)
   const EXPANDED_MAX_QUEUE = 5;
 
@@ -156,35 +162,35 @@
   const CUSTOMER_TYPES = {
     biasa: {
       label: 'Pelanggan Biasa', patience: 45, minDay: 1, weight: 4,
-      prefs: { air: 1, mie: 1.4, kopi: 1, susu: 0.6, keripik: 0.8 },
+      prefs: { air: 1, mie: 1.4, kopi: 1, susu: 0.6, keripik: 0.8, kopiseduh: 1.0, galon: 0.8, gas: 0.6 },
       distinct: [1, 2], qty: [1, 2], styles: ['short', 'long'],
       names: ['Pak Budi', 'Mas Joko', 'Mbak Sari', 'Pak Darto', 'Mas Andi', 'Mbak Rina', 'Pak Slamet'],
       lines: ['Permisi, Bang. Beli {order} ya.', 'Mas, {order}, berapa?', 'Beli {order}, Bang.', 'Bang, {order} ada?'],
     },
     anak: {
       label: 'Anak Sekolah', patience: 32, minDay: 1, weight: 3,
-      prefs: { air: 0.6, mie: 0.3, kopi: 0, susu: 1.5, keripik: 2 },
+      prefs: { air: 0.6, mie: 0.3, kopi: 0, susu: 1.5, keripik: 2, kopiseduh: 0, galon: 0, gas: 0 },
       distinct: [1, 2], qty: [1, 2], styles: ['kid'],
       names: ['Dimas', 'Putri', 'Bayu', 'Nisa', 'Rizky', 'Ayu', 'Fajar'],
       lines: ['Bang! Beli {order}! Cepetan, nanti telat!', 'Mau {order}, uangnya dari Ibu.', 'Om, {order} dong. Hehe.'],
     },
     cerewet: {
       label: 'Pelanggan Cerewet', patience: 65, minDay: 1, weight: 2, chatty: true,
-      prefs: { air: 1, mie: 1, kopi: 1, susu: 1, keripik: 1 },
+      prefs: { air: 1, mie: 1, kopi: 1, susu: 1, keripik: 1, kopiseduh: 0.7, galon: 0.9, gas: 0.9 },
       distinct: [2, 3], qty: [1, 2], styles: ['curly'],
       names: ['Bu Tejo', 'Bu Ijah', 'Tante Lilis', 'Bu Romlah', 'Mbak Yuyun'],
       lines: ['Eh Bang, saya mau {order}. Harganya nggak naik kan?', 'Saya mau {order}. Di warung sebelah habis, makanya ke sini.', 'Bang, {order}. Eh, tadi lihat Pak RT lewat nggak?'],
     },
     ibu: {
       label: 'Ibu Rumah Tangga', patience: 50, minDay: 2, weight: 2,
-      prefs: { air: 0.8, mie: 2, kopi: 1, susu: 1.2, keripik: 0.6 },
+      prefs: { air: 0.8, mie: 2, kopi: 1, susu: 1.2, keripik: 0.6, kopiseduh: 0.4, galon: 1.4, gas: 1.3 },
       distinct: [2, 3], qty: [1, 3], styles: ['hijab'],
       names: ['Bu Siti', 'Bu Ani', 'Bu Wati', 'Bu Endang', 'Bu Yati'],
       lines: ['Bang, titip belanja: {order}.', '{order} ya Bang, buat masak nanti.', 'Bang, {order}. Anak saya minta terus.'],
     },
     ojek: {
       label: 'Tukang Ojek', patience: 28, minDay: 3, weight: 2,
-      prefs: { air: 1.5, mie: 0.3, kopi: 2, susu: 0.2, keripik: 0.4 },
+      prefs: { air: 1.5, mie: 0.3, kopi: 2, susu: 0.2, keripik: 0.4, kopiseduh: 1.8, galon: 0.3, gas: 0 },
       distinct: [1, 2], qty: [1, 2], styles: ['helmet'],
       names: ['Bang Ucup', 'Mas Bejo', 'Bang Roni', 'Pak Kardi'],
       lines: ['Bang, {order}, cepet ya, lagi narik.', 'Ngaso dulu ah. {order}, Bang.', '{order}! Orderan lagi sepi nih.'],
@@ -202,6 +208,18 @@
     changeOver: ['Wah kelebihan, rezeki nomplok!', 'Hehe, makasih ya Bang.'],
     honest: ['Bang, kembaliannya kelebihan nih, saya balikin.', 'Kelebihan, Bang. Nih saya kembalikan.'],
     qris: ['Saya scan QRIS ya Bang, pas {total}!', 'Bayar pakai QRIS aja ya Bang, langsung pas!'],
+    kasbonAsk: [
+      'Aduh Bang, dompet ketinggalan! Boleh kasbon {total} dulu? Besok pagi saya bayar!',
+      'Bang, catat di buku kasbon ya ({total}), gajian besok langsung saya lunasi!',
+    ],
+    kasbonGiven: [
+      'Makasih banyak Bang! Besok pasti saya bayar!',
+      'Baik banget sih Abang, besok langsung saya lunasi ya!',
+    ],
+    kasbonDenied: [
+      'Yah nggak bisa kasbon ya? Ya udah deh lain kali aja...',
+      'Oke Bang, saya pulang ambil dompet dulu ya.',
+    ],
     chatter: [
       'Ini mi-nya yang baru apa yang lama?', 'Kok harganya naik sih?', 'Kemarin di warung sebelah lebih murah lho.',
       'Bisa ngutang nggak? Bercanda, bercanda.', 'Kopinya enak nggak? Yang kemarin pahit.',
@@ -305,6 +323,18 @@
       label: 'Paket Bekal',
       line: 'Ada uang {budget} nih Bang, tolong racikin minimal 3 barang bebas buat stok di kosan!',
     },
+    {
+      kind: 'riddle',
+      order: { gas: 1, galon: 1 },
+      badge: '🧠 Teka-Teki (2 brg)',
+      line: 'Kompor mati terus dispenser kosong Bang, butuh tabung hijau satu sama air galon satu!',
+    },
+    {
+      kind: 'riddle',
+      order: { kopiseduh: 1, keripik: 1 },
+      badge: '🧠 Teka-Teki (2 brg)',
+      line: 'Lagi pengen ngopi hangat langsung minum di gelas satu sama camilan gurih sebungkus!',
+    },
   ];
 
   /** v2.0.0 — 8 Upgrade Fasilitas Warung (per cabang). */
@@ -357,7 +387,7 @@
 
   const DATA = {
     APP_VERSION, ITEMS, DAY, START, OPERATIONAL_COST, COLD_BONUS, GORENGAN_BONUS,
-    RUSH_BONUS, CONTEXTUAL_BONUS, CALL_COOLDOWN, RUSH_WINDOWS,
+    RUSH_BONUS, CONTEXTUAL_BONUS, CALL_COOLDOWN, SALES_DISCOUNT, CAT_TIP, CAT_DURATION, RUSH_WINDOWS,
     MAX_QUEUE, EXPANDED_MAX_QUEUE, BRANCHES, CUSTOMER_TYPES, LINES, CONTEXTUAL_ORDERS,
     UPGRADES, GLOBAL_UPGRADES, EVENTS, CASH_DENOMS, CHANGE_DENOMS, PALETTE,
     formatRp, itemById, branchById, comboBonus, getRushWindow,

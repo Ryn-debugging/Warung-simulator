@@ -26,6 +26,11 @@
       this.callCooldown = 0;
       this.inRush = false;
       this.rushLabel = '';
+      this.catEvent = null;
+      this.catTimer = 22;
+      this.salesOffer = null;
+      this.salesDoneToday = false;
+      this.salesCheckT = 8;
       this.lastClockMin = -1;
       this.lastTime = 0;
 
@@ -170,6 +175,11 @@
       this.closeDelay = 0;
       this.streak = 0;
       this.callCooldown = 0;
+      this.catEvent = null;
+      this.catTimer = 22;
+      this.salesOffer = null;
+      this.salesDoneToday = false;
+      this.salesCheckT = 8;
       const rush = state.phase === 'open' ? D.getRushWindow(state.activeBranch, state.clockMin) : null;
       this.inRush = !!rush;
       this.rushLabel = rush ? rush.label : '';
@@ -231,6 +241,8 @@
       this.customers = null;
       this.streak = 0;
       this.inRush = false;
+      this.catEvent = null;
+      this.salesOffer = null;
       this.ui.showMenu();
     }
 
@@ -249,6 +261,11 @@
       this.callCooldown = 0;
       this.inRush = false;
       this.rushLabel = '';
+      this.catEvent = null;
+      this.catTimer = 20 + Math.random() * 14;
+      this.salesOffer = null;
+      this.salesDoneToday = false;
+      this.salesCheckT = 6;
       this.syncMusicTempo();
       this.customers.reset();
       this.customers.spawnTimer = 1.0;
@@ -257,7 +274,7 @@
       SaveManager.save(this.state);
       this.ui.renderAll();
       const br = D.branchById(this.state.activeBranch);
-      this.ui.toast(br.name + ' dibuka! Jaga 🔥 Combo & siap-siap ⚡ Jam Ramai!', 'ok');
+      this.ui.toast(br.name + ' dibuka! Jaga 🔥 Combo & waspadai 🐈 Kucing Oren!', 'ok');
     }
 
     closeWarungEarly() {
@@ -265,6 +282,8 @@
       this.state.phase = 'closing';
       this.inRush = false;
       this.rushLabel = '';
+      this.catEvent = null;
+      this.salesOffer = null;
       this.syncMusicTempo();
       this.closeDelay = 0.8;
       this.ui.renderAll();
@@ -292,6 +311,8 @@
       this.callCooldown = 0;
       this.inRush = false;
       this.rushLabel = '';
+      this.catEvent = null;
+      this.salesOffer = null;
       this.syncMusicTempo();
       const report = this.economy.closeDay();
 
@@ -311,6 +332,18 @@
 
     nextDay() {
       this.ui.closeModal();
+      const kasbonRes = this.economy.collectDueKasbon();
+      if (kasbonRes.paidCount > 0) {
+        this.audio.sfx('cash');
+        this.ui.toast(
+          '📒 ' + kasbonRes.paidCount + ' tetangga lunasi kasbon (+' + D.formatRp(kasbonRes.totalPaid + kasbonRes.tipTotal) + ')!',
+          'ok'
+        );
+        SaveManager.save(this.state);
+      } else if (kasbonRes.delayedNames.length > 0) {
+        this.ui.toast('📒 ' + kasbonRes.delayedNames[0] + ' minta tunda bayar kasbon besok.', 'warn');
+        SaveManager.save(this.state);
+      }
       this.checkSoftlockRescue();
       this.ui.renderAll();
       const ev = this.state.event;
@@ -319,7 +352,7 @@
         let msg = def.desc;
         if (ev.id === 'diskon' && ev.itemId) msg = msg.replace('{item}', D.itemById(ev.itemId).name);
         this.ui.toast(def.name + ': ' + msg, 'info');
-      } else {
+      } else if (kasbonRes.paidCount === 0) {
         this.ui.toast('Hari ' + this.state.day + ' dimulai! Bisa pindah/buka cabang sebelum buka warung.', 'ok');
       }
     }
@@ -459,11 +492,20 @@
       const pay = TransactionManager.makePayment(cur.total, Math.random, cur.type, hasQris);
       cur.cash = pay.cash;
       cur.isQris = pay.isQris;
+      cur.wantsKasbon = !cur.isQris
+        && !cur.isContextual
+        && !cur.allowNoKasbon
+        && (cur.type === 'biasa' || cur.type === 'ibu')
+        && this.state.day >= 1
+        && Math.random() < 0.14;
       cur.changeGiven = 0;
       cur.state = 'paying';
       this.audio.sfx('ui');
       const need = cur.cash - cur.total;
-      if (cur.isQris) {
+      if (cur.wantsKasbon) {
+        this.say(cur, pick(D.LINES.kasbonAsk).replace('{total}', D.formatRp(cur.total)));
+        this.customers.emote(cur, '📒', 2.4);
+      } else if (cur.isQris) {
         this.say(cur, pick(D.LINES.qris).replace('{total}', D.formatRp(cur.total)));
       } else {
         this.say(
@@ -474,6 +516,49 @@
         );
       }
       this.ui.renderServe();
+    }
+
+    approveKasbon() {
+      const cur = this.customers.current();
+      if (!cur || cur.state !== 'paying' || !cur.wantsKasbon) return false;
+      if (!this.transactions.canFulfill(cur.order)) {
+        this.audio.sfx('error');
+        this.ui.toast('Stok tidak cukup!', 'err');
+        return false;
+      }
+      let cogs = 0;
+      for (const id in cur.order) cogs += this.inventory.remove(id, cur.order[id]);
+      this.transactions.clear();
+      this.economy.addKasbon(cur.name, cur.total, cogs, cur.order);
+      this.economy.changeReputation(2);
+      this.state.today.served += 1;
+
+      this.audio.sfx('kasbon');
+      this.renderer.hop();
+      this.setOwnerMood('happy', 1.2);
+      this.customers.emote(cur, '📒', 2.2);
+      this.renderer.addFloat('📒 Kasbon ' + D.formatRp(cur.total), 336, 144, '#fde68a');
+      this.say(cur, pick(D.LINES.kasbonGiven));
+      this.customers.leave(cur, 'happy');
+      this.ui.toast('📒 Kasbon ' + cur.name + ' (' + D.formatRp(cur.total) + ') dicatat untuk besok.', 'info');
+      SaveManager.save(this.state);
+      this.ui.renderAll();
+      return true;
+    }
+
+    denyKasbon() {
+      const cur = this.customers.current();
+      if (!cur || cur.state !== 'paying' || !cur.wantsKasbon) return false;
+      this.transactions.clear();
+      this.economy.changeReputation(-1);
+      this.audio.sfx('ui');
+      this.customers.emote(cur, '😔', 2.0);
+      this.renderer.addFloat('-1 Rep', cur.x, cur.y - 54, '#ff9f43');
+      this.say(cur, pick(D.LINES.kasbonDenied));
+      this.customers.leave(cur, 'neutral');
+      SaveManager.save(this.state);
+      this.ui.renderAll();
+      return true;
     }
 
     addChange(val) {
@@ -753,6 +838,98 @@
       return true;
     }
 
+    // ---------- Gangguan Kucing Oren & Sales Keliling (v2.2.0) ----------
+    spawnCat() {
+      if (this.catEvent) return null;
+      const spots = [{ x: 168, y: 160 }, { x: 248, y: 158 }, { x: 356, y: 156 }];
+      const p = pick(spots);
+      this.catEvent = { x: p.x, y: p.y, timer: D.CAT_DURATION, maxTimer: D.CAT_DURATION };
+      this.audio.sfx('meow');
+      this.ui.toast('🐈 Meong! Kucing Oren mengincar stok! Tap kucingnya!', 'warn');
+      return this.catEvent;
+    }
+
+    shooCat() {
+      if (!this.catEvent) return false;
+      const cx = this.catEvent.x, cy = this.catEvent.y;
+      this.catEvent = null;
+      this.audio.sfx('shoo');
+      this.economy.earn(D.CAT_TIP, 0);
+      this.state.today.catTipTotal = (this.state.today.catTipTotal || 0) + D.CAT_TIP;
+      this.economy.changeReputation(1);
+      this.renderer.hop();
+      this.setOwnerMood('happy', 1.0);
+      this.renderer.addFloat('🐈 Husss! +' + D.formatRp(D.CAT_TIP), cx, cy - 16, '#ffe066');
+      this.ui.toast('🐈 Kucing Oren diusir! Warung rapi (+' + D.formatRp(D.CAT_TIP) + ' & +1 Rep)', 'ok');
+      this.ui.renderHUD();
+      return true;
+    }
+
+    onCatSteal() {
+      const cat = this.catEvent;
+      this.catEvent = null;
+      if (!cat) return;
+      this.audio.sfx('angry');
+      const targets = ['keripik', 'mie', 'susu', 'air'].filter((id) => this.inventory.stock(id) > 0);
+      if (targets.length) {
+        const stolenId = pick(targets);
+        this.inventory.remove(stolenId, 1);
+        const it = D.itemById(stolenId);
+        this.renderer.addFloat('🐈 Nyolong ' + it.name.split(' ')[0] + '!', cat.x, cat.y - 16, '#ff8a65');
+        this.ui.toast('🐈 Yah! Kucing Oren kabur membawa 1 ' + it.name + '!', 'err');
+      } else {
+        this.economy.spend(1000, 'change');
+        this.renderer.addFloat('🐈 -Rp1.000', cat.x, cat.y - 16, '#ff8a65');
+        this.ui.toast('🐈 Kucing Oren mengacak-acak warung (-Rp1.000)!', 'err');
+      }
+      SaveManager.save(this.state);
+      this.ui.renderAll();
+    }
+
+    spawnSales() {
+      if (this.salesOffer || !this.state) return null;
+      const eligible = D.ITEMS.filter((it) => this.inventory.spaceFor(it.id) >= 3);
+      if (!eligible.length) return null;
+      const pool = eligible.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+      const items = pool.map((it) => ({
+        id: it.id,
+        name: it.name,
+        normalBuy: this.inventory.buyPrice(it.id),
+        price: Math.max(500, Math.round((it.buy * (1 - D.SALES_DISCOUNT)) / 100) * 100),
+      }));
+      this.salesOffer = { items, timer: 22 };
+      this.salesDoneToday = true;
+      this.audio.sfx('bell');
+      this.ui.toast('🚚 Sales Keliling datang! Diskon 45% terbatas — tap 🚚 di atas!', 'warn');
+      this.ui.renderHUD();
+      return this.salesOffer;
+    }
+
+    buySalesItem(id, qty) {
+      if (!this.salesOffer) return false;
+      const offer = this.salesOffer.items.find((x) => x.id === id);
+      if (!offer || qty <= 0) return false;
+      const space = this.inventory.spaceFor(id);
+      const actualQty = Math.min(qty, space);
+      if (actualQty <= 0) {
+        this.audio.sfx('error');
+        this.ui.toast('Rak ' + offer.name + ' sudah penuh!', 'warn');
+        return false;
+      }
+      const cost = offer.price * actualQty;
+      if (!this.economy.spend(cost, 'stock')) {
+        this.audio.sfx('error');
+        this.ui.toast('Saldo tidak cukup!', 'err');
+        return false;
+      }
+      this.inventory.add(id, actualQty, offer.price);
+      this.audio.sfx('buy');
+      this.ui.toast('🚚 Flash-Sale: +' + actualQty + ' ' + offer.name + ' (' + D.formatRp(cost) + ')!', 'ok');
+      SaveManager.save(this.state);
+      this.ui.renderAll();
+      return true;
+    }
+
     // ---------- Loop utama ----------
     startLoop() {
       const tick = (now) => {
@@ -787,6 +964,8 @@
           s.phase = 'closing';
           this.inRush = false;
           this.rushLabel = '';
+          this.catEvent = null;
+          this.salesOffer = null;
           this.syncMusicTempo();
           this.closeDelay = 0.9;
           this.ui.renderAll();
@@ -810,6 +989,34 @@
             this.ui.renderHUD();
           }
         }
+
+        // Kucing Oren: muncul berkala & mencuri bila tidak diusir
+        if (this.catEvent) {
+          this.catEvent.timer -= dt;
+          if (this.catEvent.timer <= 0) this.onCatSteal();
+        } else {
+          this.catTimer -= dt;
+          if (this.catTimer <= 0) {
+            this.catTimer = 28 + Math.random() * 24;
+            this.spawnCat();
+          }
+        }
+
+        // Sales Keliling Flash-Sale tengah hari
+        if (this.salesOffer) {
+          this.salesOffer.timer -= dt;
+          if (this.salesOffer.timer <= 0) {
+            this.salesOffer = null;
+            this.ui.renderHUD();
+          }
+        } else if (!this.salesDoneToday && s.clockMin >= 10.5 * 60 && s.clockMin <= 16.0 * 60) {
+          this.salesCheckT -= dt;
+          if (this.salesCheckT <= 0) {
+            this.salesCheckT = 10;
+            if (Math.random() < 0.65) this.spawnSales();
+          }
+        }
+
         this.customers.update(dt);
       } else if (s.phase === 'closing') {
         this.customers.update(dt);

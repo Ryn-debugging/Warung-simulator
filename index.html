@@ -25,9 +25,11 @@
           <div class="chip streak hidden" id="hud-streak" title="Combo Streak Pelayanan Cepat!">🔥 x2</div>
         </div>
         <div class="hud-group">
+          <button class="hud-btn sales-btn hidden" id="btn-sales" title="Sales Keliling Diskon 45%!">🚚 -45%</button>
           <button class="hud-btn call-btn hidden" id="btn-call" title="Panggil Pelanggan Sekarang!">📣</button>
           <button class="hud-btn speed-btn" id="btn-speed" title="Ubah Kecepatan Permainan (1×/2×/3×)">⏩ 1×</button>
           <div class="chip rep" id="hud-rep" title="Reputasi">★★★☆☆ 50</div>
+          <button class="hud-btn kasbon-btn" id="btn-kasbon" title="Buku Kasbon Tetangga">📒</button>
           <button class="hud-btn" id="btn-supplier" title="Supplier">📦</button>
           <button class="hud-btn" id="btn-upgrade" title="Upgrade">🔨</button>
           <button class="hud-btn" id="btn-pause" title="Jeda">⏸</button>
@@ -74,6 +76,14 @@
         <div class="box items-box">
           <div id="item-grid" class="item-grid"></div>
           <div id="change-grid" class="change-grid hidden"></div>
+          <div id="kasbon-card" class="kasbon-card hidden">
+            <div class="kasbon-title">📒 Permintaan Kasbon Tetangga</div>
+            <div class="kasbon-desc" id="kasbon-desc">Tetangga ingin mencatat belanjaan ke buku kasbon untuk dibayar besok.</div>
+            <div class="kasbon-btns">
+              <button type="button" class="btn small danger" id="btn-kasbon-no">✋ Tolak (−1 Rep)</button>
+              <button type="button" class="btn small primary" id="btn-kasbon-yes">📒 Catat Kasbon (+2 Rep)</button>
+            </div>
+          </div>
         </div>
 
         <div class="box cart-box">
@@ -105,7 +115,7 @@
       <div class="menu-card">
         <div class="logo">
           <div class="logo-top">WARUNG</div>
-          <div class="logo-bottom">SIMULATOR 2D <span class="ver-pill">v2.1</span></div>
+          <div class="logo-bottom">SIMULATOR 2D <span class="ver-pill">v2.2</span></div>
           <div class="tagline">"Modal pas-pasan, pelanggan banyak maunya."</div>
         </div>
         <div class="menu-buttons">

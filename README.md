@@ -1,10 +1,16 @@
-# Warung Simulator 2D (v2.1.0)
+# Warung Simulator 2D (v2.2.0)
 
 > *"Modal pas-pasan, pelanggan banyak maunya."*
 
 Game simulasi mengelola warung kelontong & jaringan cabang khas Indonesia bergaya **2D Pixel Art 16-bit** (orientasi **landscape**, resolusi dasar `480×270`), dibangun dengan **HTML5, CSS3, JavaScript, Canvas API, Web Audio API**, dan dibungkus menjadi aplikasi Android (APK) menggunakan **Capacitor**. 100% dapat dimainkan secara **offline**.
 
-## Pembaruan Utama v2.1.0 — Paket Anti-Bosan & Tempo Kilat
+## Pembaruan Utama v2.2.0 — Paket Khas Warung (Interaksi Baru)
+- **3 Barang Baru Aktif di Warung (Total 8 Barang):** **Gas LPG 3kg**, **Isi Galon**, dan **Kopi Seduh**—semuanya tampil interaktif dan bisa langsung di-tap di kanvas warung maupun di grid `4×2` panel bawah.
+- **📒 Sistem Buku Kasbon Tetangga:** Pelanggan tetap sesekali lupa bawa dompet dan minta kasbon. Pilih **Catat Kasbon (+2 Rep)** untuk dilunasi besok pagi (dengan peluang tip!), atau **Tolak Halus (−1 Rep)**.
+- **🚚 Sales Keliling Flash-Sale Tengah Hari:** Muncul antara jam `10:30–16:00` menawarkan 2 jenis barang dengan **diskon kilat 45%** dalam waktu terbatas.
+- **🐈 Gangguan Kucing Oren di Canvas:** Kucing Oren muncul mengincar stok warung—tap kucingnya sebelum timer habis untuk mengusirnya (**+Rp500 & +1 Rep**) sebelum ia mencuri stok!
+
+## Pembaruan v2.1.0 — Paket Anti-Bosan & Tempo Kilat
 - **🔥 Combo Streak:** Layani pelanggan cepat & tanpa salah berturut-turut untuk bonus beruntun (`x2` +Rp300, `x3` +Rp600 + pulihkan kesabaran antrean, `x4` +Rp1.000 +1 Rep, `x5+` **⚡ ON FIRE** +Rp1.500 + aura pixel-art & musik makin cepat).
 - **⚡ Jam Ramai (Rush Hour):** Dua gelombang puncak harian sesuai karakter tiap cabang (misal *Bel Bubaran Sekolah* atau *Jam Lapar Anak Kos*): kedatangan pelanggan 2× lebih rapat + bonus **+Rp400** tiap transaksi!
 - **📣 Panggil Pelanggan & ⏩ Tempo `1× / 2× / 3×` di HUD:** Hilangkan waktu bengong—panggil pelanggan seketika saat meja kosong atau percepat tempo langsung dari HUD atas.

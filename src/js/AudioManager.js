@@ -114,6 +114,18 @@
         case 'rush': // jingle mulai Jam Ramai (Rush Hour)
           [67, 72, 76, 79, 84].forEach((n, i) => this.tone(NOTE(n), t + i * 0.065, 0.2, 'square', 0.14));
           break;
+        case 'meow': // kucing oren muncul
+          this.tone(740, t, 0.18, 'triangle', 0.16, 1020);
+          this.tone(920, t + 0.16, 0.18, 'triangle', 0.14, 640);
+          break;
+        case 'shoo': // mengusir kucing oren
+          this.noise(t, 0.09, 0.14, 2200);
+          this.tone(880, t + 0.03, 0.1, 'square', 0.1, 1320);
+          break;
+        case 'kasbon': // mencatat buku kasbon
+          this.tone(660, t, 0.06, 'triangle', 0.12);
+          this.tone(880, t + 0.07, 0.09, 'triangle', 0.12);
+          break;
         case 'step': this.noise(t, 0.05, 0.08, 400); this.noise(t + 0.15, 0.05, 0.08, 400); break;
         case 'success':
           [0, 4, 7, 12].forEach((n, i) => this.tone(NOTE(72 + n), t + i * 0.07, 0.15, 'square', 0.12));

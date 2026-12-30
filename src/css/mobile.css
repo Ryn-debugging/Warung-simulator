@@ -32,10 +32,10 @@
   .box { padding: 4px 6px; }
   .box-title { font-size: 11px; margin-bottom: 3px; }
 
-  .item-ico { width: 26px; height: 26px; }
-  .item-name { font-size: 9.5px; }
-  .item-price { font-size: 9.5px; }
-  .item-stock { font-size: 9px; }
+  .item-ico { width: 18px; height: 18px; }
+  .item-name { font-size: 8.5px; }
+  .item-price { font-size: 8.5px; }
+  .item-stock { font-size: 8px; }
 
   .denom-val { font-size: 11.5px; }
   .dialog { font-size: 11px; padding: 3px 6px; }

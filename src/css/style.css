@@ -373,13 +373,14 @@ html, body {
 .order-chip.over { background: #ffe1de; border-color: var(--red); color: var(--red-dark); }
 .order-chip.nostock { background: #fff0d4; border-color: #d9822b; color: #8c4a00; }
 
-/* Grid 5 Barang */
-.items-box { padding: 5px; }
+/* Grid 8 Barang (4x2) */
+.items-box { padding: 4px; }
 
 .item-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
   height: 100%;
 }
 
@@ -388,12 +389,13 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 3px;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 3px;
   background: #fffaf0;
   border: 2px solid var(--ink);
-  border-radius: 8px;
-  box-shadow: 0 3px 0 var(--ink);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--ink);
   cursor: pointer;
   color: var(--ink);
   min-height: 0;
@@ -409,7 +411,7 @@ html, body {
 .item-btn.needed {
   background: #fff7d6;
   border-color: var(--green);
-  box-shadow: 0 3px 0 var(--green-dark);
+  box-shadow: 0 2px 0 var(--green-dark);
 }
 
 .item-btn.out {
@@ -418,36 +420,38 @@ html, body {
 }
 
 .item-ico {
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   image-rendering: pixelated;
   flex: 0 0 auto;
 }
 
 .item-name {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.05;
   text-align: center;
   max-width: 100%;
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .item-meta {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  line-height: 1.1;
+  gap: 4px;
+  line-height: 1.05;
 }
 
 .item-price {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   color: var(--green-dark);
 }
 
 .item-stock {
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -1182,6 +1186,58 @@ html, body {
 .order-call-btn:active {
   transform: translateY(1px);
   box-shadow: 0 1px 0 var(--ink);
+}
+
+/* ---------- Fitur v2.2.0: Sales Flash-Sale & Kasbon ---------- */
+.hud-btn.sales-btn {
+  background: #d9f99d;
+  border-color: #166534;
+  color: #14532d;
+  font-size: 11.5px;
+  font-weight: 900;
+  padding: 4px 7px;
+  animation: pulseBadge 0.7s ease-in-out infinite alternate;
+}
+
+.hud-btn.kasbon-btn.has-debt {
+  background: #fef08a;
+  border-color: #a16207;
+  color: #713f12;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.kasbon-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  height: 100%;
+  padding: 8px 10px;
+  background: #fffbeb;
+  border: 2px dashed #b45309;
+  border-radius: 8px;
+}
+
+.kasbon-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #78350f;
+}
+
+.kasbon-desc {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ink);
+  max-width: 340px;
+}
+
+.kasbon-btns {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  justify-content: center;
 }
 
 

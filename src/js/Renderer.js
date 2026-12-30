@@ -86,6 +86,13 @@
       if (!g.state || g.isBlocked()) return;
       g.audio.unlock();
       const p = this.toWorld(e.clientX, e.clientY);
+      if (g.catEvent) {
+        const cat = g.catEvent;
+        if (p.x >= cat.x - 18 && p.x <= cat.x + 18 && p.y >= cat.y - 30 && p.y <= cat.y + 8) {
+          g.shooCat();
+          return;
+        }
+      }
       const c = g.customers && g.customers.hitTest(p.x, p.y);
       if (c) { g.onTapCustomer(c); return; }
       for (const r of this.hitRegions) {
@@ -163,6 +170,8 @@
       // Pelanggan (urut berdasarkan y)
       const sorted = customers.slice().sort((a, c) => a.y - c.y || c.x - a.x);
       for (const c of sorted) this.drawCustomer(c);
+
+      if (this.game.catEvent && s.phase === 'open') this.drawCat(this.game.catEvent);
 
       if (rain) this.drawRain(dt);
       this.drawLighting(s, hour, rain);
@@ -374,7 +383,8 @@
       const deco = ['#d9342b', '#3a7bd5', '#f2c12e', '#4caf50', '#e86fa0', '#ffffff', '#8e5bc4'];
       for (let i = 0; i < 7; i++) { this.r(55 + i * 13, 172, 10, 10, deco[i]); this.r(57 + i * 13, 175, 6, 3, '#ffffff'); }
 
-      // ---- Rak tambahan (upgrade) atau tabung gas ----
+      // ---- Rak tambahan (upgrade) & Tabung Gas LPG 3kg ----
+      const gas = stock.gas || 0;
       if (u.rak) {
         this.r(152, 104, 40, 92, '#a8743f');
         this.r(152, 104, 2, 92, '#6b4423'); this.r(190, 104, 2, 92, '#6b4423'); this.r(152, 102, 40, 3, '#6b4423');
@@ -384,8 +394,14 @@
           const ic = Sprites.icon(row.id);
           for (let i = 0; i < n; i++) this.img(ic, 154 + i * 12, row.y - 12);
         });
+        if (gas > 0) this.drawGas(192, 174);
+        this.hitRegions.push({ id: 'gas', x: 188, y: 168, w: 20, h: 28 });
+        if (!gas) this.labels.push({ text: 'HABIS', x: 198, y: 184 });
       } else {
-        this.drawGas(158, 172); this.drawGas(172, 174);
+        if (gas >= 1) this.drawGas(158, 172);
+        if (gas >= 2) this.drawGas(172, 174);
+        this.hitRegions.push({ id: 'gas', x: 155, y: 166, w: 34, h: 30 });
+        if (!gas) this.labels.push({ text: 'HABIS', x: 172, y: 182 });
       }
 
       // ---- Kopi sachet renteng (gantung) ----
@@ -440,8 +456,11 @@
       // ---- Pemilik warung (di belakang meja) ----
       this.drawOwner();
 
-      // ---- Galon air mineral di samping meja ----
-      this.drawGalon(204, 174);
+      // ---- Galon air mineral di samping meja (interaktif) ----
+      const galon = stock.galon || 0;
+      if (galon > 0) this.drawGalon(204, 174);
+      this.hitRegions.push({ id: 'galon', x: 200, y: 168, w: 22, h: 28 });
+      if (!galon) this.labels.push({ text: 'HABIS', x: 211, y: 184 });
 
       // ---- Meja kasir / Etalase ----
       if (u.kasir) {
@@ -491,6 +510,14 @@
         this.r(304, 161, 3, 3, '#1a1a1a'); this.r(309, 162, 2, 2, '#1a1a1a');
         this.r(301, 165, 13, 2, '#3b4a5e');
       }
+
+      // ---- Kopi Seduh di meja kasir (interaktif) ----
+      const kopiseduh = stock.kopiseduh || 0;
+      if (kopiseduh > 0) {
+        this.img(Sprites.icon('kopiseduh'), 317, 153);
+      }
+      this.hitRegions.push({ id: 'kopiseduh', x: 315, y: 149, w: 18, h: 20 });
+      if (!kopiseduh) this.labels.push({ text: 'HABIS', x: 324, y: 158 });
 
       // ---- Upgrade: Etalase Gorengan & Termos Air Panas ----
       if (u.gorengan) {
@@ -658,6 +685,19 @@
       this.r(x, y, 14, 3, col);
       this.r(x + 1, y + 3, 2, 9, col); this.r(x + 11, y + 3, 2, 9, col);
       this.r(x + 3, y + 7, 8, 1, Sprites.shade(col, -0.3));
+    }
+
+    drawCat(cat) {
+      const bounce = Math.abs(Math.sin(this.time * 6)) * 2;
+      const sp = Sprites.icon('cat');
+      this.b.fillStyle = 'rgba(0,0,0,0.22)';
+      this.b.fillRect(Math.round(cat.x - 10 + this.extra), Math.round(cat.y), 20, 3);
+      this.img(sp, cat.x - 12, cat.y - 22 - bounce, 2);
+      // bar waktu usir kucing
+      const ratio = Math.max(0, cat.timer / (cat.maxTimer || D.CAT_DURATION));
+      this.r(cat.x - 11, cat.y - 29 - bounce, 22, 4, '#24170f');
+      this.r(cat.x - 10, cat.y - 28 - bounce, Math.round(20 * ratio), 2, '#ff7043');
+      this.labels.push({ text: 'TAP!', x: cat.x, y: cat.y - 34 - bounce, small: true, color: '#ffe066' });
     }
 
     drawCustomer(c) {

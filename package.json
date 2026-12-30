@@ -1,6 +1,6 @@
 {
   "name": "warung-simulator-2d",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Warung Simulator 2D — Game simulasi mengelola warung khas Indonesia (HTML5 + Capacitor Android)",
   "private": true,
   "scripts": {

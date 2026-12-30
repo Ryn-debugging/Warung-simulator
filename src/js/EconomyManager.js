@@ -13,6 +13,7 @@
       revenue: 0, cogs: 0, stockSpend: 0, operational: 0, upgradeSpend: 0, branchSpend: 0, changeLoss: 0,
       served: 0, angry: 0, wrong: 0, outOfStock: 0, sold: {},
       bestStreak: 0, comboBonusTotal: 0, rushBonusTotal: 0, contextualBonusTotal: 0,
+      kasbonGiven: 0, kasbonCollected: 0, catTipTotal: 0,
       startMoney: state.money, startRep: state.reputation,
     };
   }
@@ -21,6 +22,7 @@
     constructor(state) {
       this.state = state;
       if (!state.today) state.today = freshToday(state);
+      if (!Array.isArray(state.kasbon)) state.kasbon = [];
     }
 
     get money() { return this.state.money; }
@@ -46,6 +48,67 @@
         for (const id in soldMap) t.sold[id] = (t.sold[id] || 0) + soldMap[id];
       }
       this.state.stats.totalRevenue += amount;
+    }
+
+    /** Total piutang di Buku Kasbon. */
+    totalKasbon() {
+      return (this.state.kasbon || []).reduce((s, k) => s + (k.amount || 0), 0);
+    }
+
+    /** Catat kasbon baru (jatuh tempo besok). */
+    addKasbon(name, amount, cogs, soldMap) {
+      if (!Array.isArray(this.state.kasbon)) this.state.kasbon = [];
+      this.state.kasbon.push({
+        name,
+        amount,
+        dueDay: this.state.day + 1,
+        delayed: 0,
+      });
+      const t = this.state.today;
+      t.cogs += cogs;
+      t.kasbonGiven = (t.kasbonGiven || 0) + amount;
+      if (soldMap) {
+        for (const id in soldMap) t.sold[id] = (t.sold[id] || 0) + soldMap[id];
+      }
+    }
+
+    /** Tagih/lunasi kasbon yang jatuh tempo di pagi hari. */
+    collectDueKasbon(rng) {
+      const r = rng || Math.random;
+      if (!Array.isArray(this.state.kasbon) || !this.state.kasbon.length) {
+        return { paidCount: 0, totalPaid: 0, tipTotal: 0, delayedNames: [], paidNames: [] };
+      }
+      const dueChance = Math.min(0.96, 0.8 + (this.state.reputation / 100) * 0.16);
+      const keep = [];
+      let paidCount = 0;
+      let totalPaid = 0;
+      let tipTotal = 0;
+      const paidNames = [];
+      const delayedNames = [];
+
+      this.state.kasbon.forEach((k) => {
+        if (k.dueDay > this.state.day) {
+          keep.push(k);
+          return;
+        }
+        if (r() < dueChance) {
+          const tip = this.state.reputation >= 50 && r() < 0.35 ? 500 : 0;
+          this.state.money += k.amount + tip;
+          this.state.today.revenue += k.amount + tip;
+          this.state.today.kasbonCollected = (this.state.today.kasbonCollected || 0) + k.amount + tip;
+          this.state.stats.totalRevenue += k.amount + tip;
+          paidCount += 1;
+          totalPaid += k.amount;
+          tipTotal += tip;
+          paidNames.push(k.name);
+        } else if ((k.delayed || 0) < 1) {
+          keep.push(Object.assign({}, k, { dueDay: this.state.day + 1, delayed: (k.delayed || 0) + 1 }));
+          delayedNames.push(k.name);
+        }
+      });
+
+      this.state.kasbon = keep;
+      return { paidCount, totalPaid, tipTotal, paidNames, delayedNames };
     }
 
     /** Catat rekor streak tertinggi hari ini & sepanjang permainan. */
@@ -179,6 +242,9 @@
         comboBonusTotal: t.comboBonusTotal || 0,
         rushBonusTotal: t.rushBonusTotal || 0,
         contextualBonusTotal: t.contextualBonusTotal || 0,
+        kasbonGiven: t.kasbonGiven || 0,
+        kasbonCollected: t.kasbonCollected || 0,
+        catTipTotal: t.catTipTotal || 0,
         sold: Object.assign({}, t.sold),
         startMoney: t.startMoney, endMoney: s.money,
         startRep: t.startRep, endRep: s.reputation,

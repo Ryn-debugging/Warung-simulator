@@ -183,9 +183,11 @@ async function main() {
         window.game.customers.list = window.game.customers.list.filter((x) => x !== ex);
       }
       window.game.customers.queue[0].x = 351;
+      window.game.customers.queue[0].allowNoKasbon = true;
     `);
     await sleep(300);
     assert.equal(await evalJS(`window.game.customers.current()?.state`), 'ordering');
+    assert.equal(await evalJS(`document.querySelectorAll('#item-grid .item-btn').length`), 8);
     await shot('v2_04_sekolah_live');
 
     // 5. Selesaikan pesanan -> pembayaran -> cek saldo bertambah (termasuk +Rp1.000 gorengan)
@@ -274,6 +276,44 @@ async function main() {
     assert.equal(await evalJS(`!document.getElementById('hud-streak').classList.contains('hidden')`), true);
     assert.equal(await evalJS(`window.game.state.money`), moneyBefore2 + expectedSale2 + 1000 + 500 + 400 + 300);
 
+    // 5c. v2.2.0: Uji Kucing Oren, Sales Flash-Sale, dan Buku Kasbon
+    const moneyBeforeCat = await evalJS(`window.game.state.money`);
+    await evalJS(`window.game.spawnCat(); window.game.shooCat();`);
+    assert.equal(await evalJS(`window.game.state.money`), moneyBeforeCat + 500);
+
+    await evalJS(`window.game.spawnSales()`);
+    await sleep(100);
+    assert.equal(await evalJS(`!document.getElementById('btn-sales').classList.contains('hidden')`), true);
+    await evalJS(`document.getElementById('btn-sales').click()`);
+    await sleep(150);
+    assert.equal(await evalJS(`window.game.ui.modalType`), 'sales');
+    await evalJS(`document.querySelector('.sales-buy').click()`);
+    await sleep(120);
+    await evalJS(`window.game.ui.closeModal()`);
+
+    // Uji permintaan Kasbon Gas LPG 3kg
+    await evalJS(`
+      const c3 = window.game.customers.callNext();
+      c3.isContextual = false;
+      c3.order = { gas: 1 };
+      c3.x = 350.2;
+      window.game.update(0.05);
+    `);
+    await sleep(120);
+    await evalJS(`document.querySelector('.item-btn[data-id="gas"]').click()`);
+    await evalJS(`
+      const cur3 = window.game.customers.current();
+      cur3.total = window.game.transactions.total(cur3.order);
+      cur3.wantsKasbon = true;
+      cur3.state = 'paying';
+      window.game.ui.renderServe();
+    `);
+    await sleep(120);
+    assert.equal(await evalJS(`!document.getElementById('kasbon-card').classList.contains('hidden')`), true);
+    await evalJS(`document.getElementById('btn-kasbon-yes').click()`);
+    await sleep(150);
+    assert.equal(await evalJS(`window.game.state.kasbon.length`), 1);
+
     // 6. Tutup warung -> Laporan Harian memuat Setoran Cabang Pusat & Rekor Combo -> Hari 2
     await evalJS(`window.game.closeWarungEarly()`);
     await sleep(1100);
@@ -296,7 +336,7 @@ async function main() {
     assert.equal(await evalJS(`window.game.state.activeBranch`), 'sekolah');
 
     assert.equal(errors.length, 0, 'Console/page errors: ' + errors.join('; '));
-    console.log('E2E PASS (v2.1.0): Combo Streak, Jam Ramai, Panggil, Kecepatan, Kontekstual, Cabang & Save/Load OK (0 error).');
+    console.log('E2E PASS (v2.2.0): 8 Barang, Kasbon, Sales Flash-Sale, Kucing Oren, Combo, Jam Ramai & Cabang OK (0 error).');
   } finally {
     if (ws) ws.close();
     chrome.kill();
